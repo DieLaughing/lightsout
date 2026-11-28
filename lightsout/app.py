@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import access, bugs, adapters, alerts, changes, colors, dakar, f1a, follow, ics, news, odds, paddock, picks, places, profiles, refresh, slow, tickets, usage, watch, weather
+from . import access, bugs, adapters, alerts, changes, colors, dakar, f1a, follow, ics, news, odds, paddock, picks, places, profiles, refresh, slow, tickets, today, usage, watch, weather
 from .db import Store
 from .live.hub import LiveHub
 from .push import Pusher
@@ -254,6 +254,12 @@ RACE_KINDS = {RACE, SPRINT, RALLY_DAY, EVENT}  # what "Races only" keeps (web/ap
 def shows(kind: str, level: str | None) -> bool:
     """A series' "On Upcoming" level (settings.show): absent = everything, qualifying = qualifying + races."""
     return not level or kind in RACE_KINDS or (level == "qualifying" and kind == QUALIFYING)
+
+
+@app.get("/cal/today.json")
+def today_json():
+    """What's on today for gamesinpints.com (public: /cal skips sign-in). Series, sessions and times only."""
+    return JSONResponse({"app": "Lights Out", "items": today.items(store)}, headers={"Cache-Control": "public, max-age=120"})
 
 
 @app.get("/cal/{token}/{codes}.ics")
