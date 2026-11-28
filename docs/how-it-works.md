@@ -88,6 +88,12 @@ How the app moves (what animates, what must hold still, timings, rules for new U
 - Paths that must bypass Access (separate Access apps with a Bypass policy): /act (ntfy buttons), /cal (calendar apps),
   /icons, /manifest.webmanifest, /apple-touch-icon.png, /apple-touch-icon-precomposed.png (phones fetch home-screen
   icons without the sign-in cookie).
+- Today feed for the landing page (GET /cal/today.json, lightsout/today.py, public under the /cal bypass): what's on
+  today as short lines ({text, href, live}) that gamesinpints.com shows under its logo: today's Dakar stage, then up to
+  3 race weekends with a race, sprint, rally day or qualifying still to come today (Eastern; default-on series only),
+  each by its biggest session. With nothing on, "Next:" names the biggest race (series order, F1 first) on the next race
+  day within 60 days, with the time when it's within a week, or a multi-day event starting. Series, events and times
+  only; read from the saved calendar.
 - LIGHTSOUT_LOCAL_EMAIL (alias LIGHTSOUT_DEV_EMAIL) skips Cloudflare and treats every request as that person: local
   runs and home-network installs only.
 
