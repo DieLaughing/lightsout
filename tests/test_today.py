@@ -26,6 +26,10 @@ def test_race_weekends(tmp_path):
     assert today.items(s, T(18)) == []                    # the race is over
     early = datetime(2026, 11, 20, 12, tzinfo=timezone.utc)
     assert [i["text"] for i in today.items(s, early)] == ["Next: F1 Abu Dhabi GP, Sun Dec 6"]
+    s.save("f2", AdapterResult([Event(key="ad2", season=2026, name="Abu Dhabi Grand Prix", venue="", country="",
+                                      start_day=date(2026, 12, 4), end_day=date(2026, 12, 6),
+                                      sessions=[Session("r", "Feature race", "race", start=T(9))])], [2026], []))
+    assert [i["text"] for i in today.items(s, T(1))] == ["Next: F1 Abu Dhabi GP, Sun Dec 6, 8\u00a0AM"]   # F1 over F2
 
 
 def test_dakar_stage(tmp_path):

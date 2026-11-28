@@ -67,22 +67,28 @@ def items(store, now: datetime | None = None) -> list[dict]:
 
 
 def upcoming(store, now: datetime) -> dict | None:
-    """The next race (or a multi-day event like the Dakar starting) within NEXT_DAYS, for days with nothing on:
-    "Next: F1 Abu Dhabi GP, Sun Dec 6" or "Next: Dakar Rally starts Sat Jan 9"."""
+    """The next race day within NEXT_DAYS, for days with nothing on: its biggest race (series in display order, F1
+    first), with the time when it's within a week ("Next: F1 Qatar GP, Sun Nov 29, 11 AM"), or a multi-day event
+    like the Dakar starting ("Next: Dakar Rally starts Sat Jan 9")."""
+    order = {sid: i for i, sid in enumerate(BY_ID)}
+    found = []   # (Eastern date, series order, text, href)
     for s in store.sessions(_iso(now), _iso(now + timedelta(days=NEXT_DAYS))):
         series = BY_ID.get(s["series"])
         if not series or not series.default_on or s["kind"] not in (RACE, EVENT):
             continue
+        href = f"{APP}#/event/{s['series']}/{s['event_key']}"
         if s["kind"] == EVENT:
-            first = datetime.fromisoformat(s["event_start"] if s.get("event_start") else s["day"]).date()
+            first = datetime.fromisoformat(s.get("event_start") or s["day"]).date()
             if first <= now.astimezone(EASTERN).date():
                 continue   # already under way: not "next"
-            when = datetime(first.year, first.month, first.day)
-            text = f"Next: {s['event_name']} starts {when:%a %b} {when.day}"
-        else:
-            if not s.get("start_utc") or _when(s) <= now:
-                continue
+            found.append((first, order[s["series"]], f"Next: {s['event_name']} starts {first:%a %b} {first.day}", href))
+        elif s.get("start_utc") and _when(s) > now:
             t = _when(s).astimezone(EASTERN)
-            text = f"Next: {series.short} {(s.get('event_name') or '').replace('Grand Prix', 'GP')}, {t:%a %b} {t.day}"
-        return {"text": text, "href": f"{APP}#/event/{s['series']}/{s['event_key']}", "live": False}
-    return None
+            soon = f", {clock(t)}" if t - now.astimezone(EASTERN) < timedelta(days=7) else ""
+            event = (s.get("event_name") or "").replace("Grand Prix", "GP")
+            found.append((t.date(), order[s["series"]], f"Next: {series.short} {event}, {t:%a %b} {t.day}{soon}", href))
+    if not found:
+        return None
+    day = min(f[0] for f in found)
+    _, _, text, href = min(f for f in found if f[0] == day)
+    return {"text": text, "href": href, "live": False}
