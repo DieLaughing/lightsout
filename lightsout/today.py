@@ -9,18 +9,19 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from . import dakar
-from .models import QUALIFYING, RACE, RALLY_DAY, SPRINT
+from .models import EVENT, QUALIFYING, RACE, RALLY_DAY, SPRINT
 from .series import BY_ID
 
 APP = "https://lightsout.gamesinpints.com/"
 EASTERN = ZoneInfo("America/New_York")
 RANK = {RACE: 0, SPRINT: 1, RALLY_DAY: 2, QUALIFYING: 3}   # the one session per event that the line names
 MAX = 3
+NEXT_DAYS = 60   # "Next:" looks this far ahead when nothing is on today
 
 
 def clock(t: datetime) -> str:
     t = t.astimezone(EASTERN)
-    return t.strftime("%-I %p") if t.minute == 0 else t.strftime("%-I:%M %p")
+    return (t.strftime("%-I %p") if t.minute == 0 else t.strftime("%-I:%M %p")).replace(" ", "\u00a0")  # "7 PM" stays on one line
 
 
 def _iso(t: datetime) -> str:
@@ -54,6 +55,8 @@ def items(store, now: datetime | None = None) -> list[dict]:
         key = (s["series"], s["event_key"])
         if key not in best or RANK[s["kind"]] < RANK[best[key]["kind"]]:
             best[key] = s
+    if not best and not out:
+        return [n] if (n := upcoming(store, now)) else []
     for s in sorted(best.values(), key=_when)[:MAX]:
         live = _when(s) <= now
         event = (s.get("event_name") or "").replace("Grand Prix", "GP")
@@ -61,3 +64,25 @@ def items(store, now: datetime | None = None) -> list[dict]:
         out.append({"text": f"{BY_ID[s['series']].short}: {event} {what}, {'live now' if live else clock(_when(s))}",
                     "href": f"{APP}#/event/{s['series']}/{s['event_key']}", "live": live})
     return out
+
+
+def upcoming(store, now: datetime) -> dict | None:
+    """The next race (or a multi-day event like the Dakar starting) within NEXT_DAYS, for days with nothing on:
+    "Next: F1 Abu Dhabi GP, Sun Dec 6" or "Next: Dakar Rally starts Sat Jan 9"."""
+    for s in store.sessions(_iso(now), _iso(now + timedelta(days=NEXT_DAYS))):
+        series = BY_ID.get(s["series"])
+        if not series or not series.default_on or s["kind"] not in (RACE, EVENT):
+            continue
+        if s["kind"] == EVENT:
+            first = datetime.fromisoformat(s["event_start"] if s.get("event_start") else s["day"]).date()
+            if first <= now.astimezone(EASTERN).date():
+                continue   # already under way: not "next"
+            when = datetime(first.year, first.month, first.day)
+            text = f"Next: {s['event_name']} starts {when:%a %b} {when.day}"
+        else:
+            if not s.get("start_utc") or _when(s) <= now:
+                continue
+            t = _when(s).astimezone(EASTERN)
+            text = f"Next: {series.short} {(s.get('event_name') or '').replace('Grand Prix', 'GP')}, {t:%a %b} {t.day}"
+        return {"text": text, "href": f"{APP}#/event/{s['series']}/{s['event_key']}", "live": False}
+    return None

@@ -20,13 +20,16 @@ def test_race_weekends(tmp_path):
                end_day=date(2026, 12, 6), sessions=[Session("r", "Race", "race", start=T(14))])
     s.save("igtc", AdapterResult([ig], [2026], []))     # off by default: left out
     out = today.items(s, T(11))
-    assert [i["text"] for i in out] == ["F1: Abu Dhabi GP race, 8 AM"]
+    assert [i["text"] for i in out] == ["F1: Abu Dhabi GP race, 8\u00a0AM"]
     assert out[0]["href"].endswith("#/event/f1/abu-dhabi") and not out[0]["live"]
     assert today.items(s, T(13, 30))[0]["text"] == "F1: Abu Dhabi GP race, live now"
     assert today.items(s, T(18)) == []                    # the race is over
+    early = datetime(2026, 11, 20, 12, tzinfo=timezone.utc)
+    assert [i["text"] for i in today.items(s, early)] == ["Next: F1 Abu Dhabi GP, Sun Dec 6"]
 
 
 def test_dakar_stage(tmp_path):
     s = _store(tmp_path, D27, 2027)
     out = today.items(s, datetime(2027, 1, 13, 12, tzinfo=timezone.utc))
-    assert out[0]["text"] == "Dakar: Stage 3, around Bouârfa" and out[0]["href"].endswith("#/event/w2rc/2027-dakar-rally")
+    assert out[0]["text"] == "Dakar: Stage 3, around Bouârfa"
+    assert today.items(s, datetime(2026, 12, 1, 12, tzinfo=timezone.utc))[0]["text"] == "Next: Dakar Rally starts Sat Jan 9" and out[0]["href"].endswith("#/event/w2rc/2027-dakar-rally")
