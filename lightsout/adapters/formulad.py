@@ -6,6 +6,9 @@
                                     "Friday, October 23, 2026" / "11:00AM - 12:30PM" / "PRACTICE" ... Livestreamed
                                     sessions read "LIVESTREAM: <url> (QUALIFYING)". Box office, autographs etc. are skipped.
   /standings/<year>/pro             a plain table: Rank, "NAME/#number", rounds..., Total
+Between seasons /schedule can redirect to the news post announcing next year's calendar (Nov 2026: 2027), whose
+table reads LEAGUE ("PRO", "PROPROSPEC", "PROSPEC") / LOCATION / DATE ("April 9-10", "Sept 30 – Oct 2"). Until the
+event pages exist, those PRO rounds stand in as whole weekends.
 Every round is in the US, so the state names the time zone.
 """
 from __future__ import annotations
@@ -127,12 +130,52 @@ async def fetch(series_id: str, seasons: list[int]) -> AdapterResult:
                 continue
             if ev:
                 events.append(ev)
+    if not events:
+        events = [ev for ev in announced(schedule) if ev.season in seasons]
     entries = []
     try:
         entries = [Entry(r["name"], "", r["number"]) for r in parse_table(await get_text(f"{SITE}/standings/{seasons[0]}/pro"))]
     except Exception:
         pass
     return AdapterResult(events, sorted({e.season for e in events}), entries)
+
+
+MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+SPAN = re.compile(r"^([A-Za-z]+)\.?\s+(\d{1,2})\s*[-–—]\s*(?:([A-Za-z]+)\.?\s+)?(\d{1,2})$")
+
+
+def _span(text: str, year: int) -> tuple[date, date] | None:
+    """ "April 9-10" / "Sept 30 – Oct 2" -> (start, end) in `year`."""
+    m = SPAN.match(text.strip())
+    if not m or m.group(1)[:3].lower() not in MONTHS or (m.group(3) and m.group(3)[:3].lower() not in MONTHS):
+        return None
+    start = date(year, MONTHS[m.group(1)[:3].lower()], int(m.group(2)))
+    end = date(year, MONTHS[(m.group(3) or m.group(1))[:3].lower()], int(m.group(4)))
+    return start, end
+
+
+def announced(page: str) -> list[Event]:
+    """PRO rounds from a "<year> FORMULA DRIFT PRO ... SCHEDULE" announcement (see the module notes)."""
+    head = re.search(r"(\d{4}) FORMULA DRIFT PRO[^<]{0,40}SCHEDULE", html.unescape(page))
+    if not head:
+        return []
+    year = int(head.group(1))
+    og = re.search(r'<meta property="og:url" content="([^"]+)"', page)
+    url = og.group(1) if og else SITE + "/schedule"
+    events = []
+    for table in html_tables(page):
+        if not table or [c.strip().upper() for c in table[0][:3]] != ["LEAGUE", "LOCATION", "DATE"]:
+            continue
+        for row in table[1:]:
+            if len(row) < 3 or "PRO" not in row[0].upper().replace("PROSPEC", ""):
+                continue  # PROSPEC-only rounds
+            span, venue = _span(row[2], year), row[1].strip()
+            if not span or not venue:
+                continue
+            events.append(Event(key=f"{year}-{slugify(venue)}", season=year, name=venue, venue=venue, country="USA",
+                                start_day=span[0], end_day=span[1], url=url,
+                                sessions=[Session(key="weekend", name="Event weekend", kind=RACE, day=span[0], end_day=span[1])]))
+    return events
 
 
 def parse_table(page: str) -> list[dict]:

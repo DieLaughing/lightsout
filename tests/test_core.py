@@ -598,6 +598,22 @@ def test_formula_drift_schedule_from_page_strings():
     assert s[1].start.hour == 18 and s[1].start.utcoffset() == timedelta(hours=-7)
 
 
+def test_formula_drift_next_season_from_announcement():
+    from lightsout.adapters import formulad
+    page = ("<meta property=\"og:url\" content=\"https://news.formulad.com/2026/fd-news/x/\" />"
+            "<h2>2027 FORMULA DRIFT PRO &amp; PROSPEC CHAMPIONSHIP SCHEDULE</h2><table>"
+            "<tr><td>LEAGUE</td><td>LOCATION</td><td>DATE</td></tr>"
+            "<tr><td>PRO</td><td>Streets of Long Beach</td><td>April 9-10</td></tr>"
+            "<tr><td>PROSPEC</td><td>Somewhere Else</td><td>May 1-2</td></tr>"
+            "<tr><td>PRO<br>PROSPEC</td><td>The Bullring, Las Vegas Motor Speedway</td><td>Sept 30 – Oct 2</td></tr></table>")
+    evs = formulad.announced(page)
+    assert [(e.key, e.start_day, e.end_day) for e in evs] == [
+        ("2027-streets-of-long-beach", date(2027, 4, 9), date(2027, 4, 10)),
+        ("2027-the-bullring-las-vegas-motor-speedway", date(2027, 9, 30), date(2027, 10, 2))]
+    assert evs[0].url == "https://news.formulad.com/2026/fd-news/x/" and evs[0].sessions[0].day == date(2027, 4, 9)
+    assert formulad.announced("<p>no schedule here</p>") == []
+
+
 def test_whole_table_reads_are_kept_until_a_save(tmp_path):
     store = Store(tmp_path / "t.db")
     ev = Event("2027-wrc-rallye-monte-carlo", 2027, "Rallye Monte-Carlo",

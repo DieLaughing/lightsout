@@ -330,6 +330,8 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   Event pages' RSC strings: dates, "CITY, STATE, USA", Track, and a local-time schedule (zone from the state).
   Keeps Practice / Qualifying / Top 32 / Top 16 (double-headers get "(Fri)"/"(Sat)"); warm-ups, box office etc. skipped.
   Standings = the /standings/<year>/pro table. News: news.formulad.com/feed/. Category `drift`. Off by default.
+  Between seasons /schedule may redirect to the news post announcing next year; its LEAGUE/LOCATION/DATE table then
+  gives the PRO rounds as whole weekends until the event pages exist.
 - Calendar feed: ?show=series:level,... carries each series' "On Upcoming" level (app.shows(), same rule as the web).
 - NLS (`nls`, lightsout/adapters/nls.py): WordPress /wp-json API. This year = page
   calendar-nurburgring-langstrecken-serie-<year> (one race per date; split at dates, "(2x4h)" beats "24h" in a name);
