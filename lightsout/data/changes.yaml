@@ -3,6 +3,12 @@
 # After editing: `.venv/bin/python tools/changelog.py` rewrites CHANGELOG.md (a test checks they match),
 # and `.venv/bin/python tools/release.py` publishes the day's GitHub Release.
 
+- date: 2026-12-24
+  kind: new
+  title: "Your 2026 Season Wrapped"
+  text: "Your racing year on one card, made to screenshot: your Pick'em points, duels and locks, your best call, where you finished, your best Reaction test start and the champions of the series you follow. It stays in Settings after the holidays."
+  link: "#/wrapped"
+
 - date: 2026-11-28
   kind: new
   title: "The Dakar, stage by stage"

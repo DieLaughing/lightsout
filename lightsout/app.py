@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import access, bugs, adapters, alerts, changes, colors, dakar, f1a, follow, ics, news, odds, paddock, picks, places, profiles, refresh, slow, tickets, today, usage, watch, weather
+from . import access, bugs, adapters, alerts, changes, colors, dakar, f1a, follow, ics, news, odds, paddock, picks, places, profiles, refresh, slow, tickets, today, usage, watch, weather, wrapped
 from .db import Store
 from .live.hub import LiveHub
 from .push import Pusher
@@ -89,6 +89,7 @@ async def starts_loop() -> None:
     while True:
         try:
             await alerter.check_starts()
+            await alerter.on_wrapped()   # Season Wrapped's one push, 9 AM on Dec 24 (a date check otherwise)
         except Exception:
             log.exception("start alerts error")
         await asyncio.sleep(60)
@@ -235,7 +236,39 @@ def config():
 
 @app.get("/api/changes")
 def whats_new():
-    return changes.load()
+    # An entry dated ahead (Wrapped, written before it opens on Dec 24) stays hidden until its day.
+    today = datetime.now(wrapped.EASTERN).date().isoformat()
+    return [c for c in changes.load() if c["date"] <= today]
+
+
+@app.get("/api/wrapped")
+def wrapped_view(request: Request, year: int | None = None):
+    """This person's Season Wrapped. 404 until the year's opens (midnight Dec 24 Eastern)."""
+    open_year = wrapped.wrap_year()
+    year = year or open_year
+    if not open_year or not year or year > open_year or year < wrapped.FIRST_YEAR:
+        raise HTTPException(404, "Wrapped opens on December 24.")
+    st = store.settings(request.state.email) or {}
+    # Champions of the series you care about: where your followed drivers race, and where you made Pick'em calls
+    # (else your first switched-on series). Not every switched-on series: most people leave the defaults on.
+    names = [f["name"] for f in st.get("follows") or [] if f.get("name")]
+    mine = {x for f in follow.status(store, names) for x in f["series"]} if names else set()
+    mine |= {r[0] for r in store.conn.execute("SELECT DISTINCT series FROM race_pick WHERE email=?", (request.state.email,))}
+    if not mine:
+        enabled = st["series"] if isinstance(st.get("series"), list) else [s.id for s in SERIES if s.default_on]
+        mine = set(enabled[:3])
+    champions = []
+    for s in SERIES:   # display order, with a table for this year
+        if len(champions) >= 6:
+            break
+        table = store.standings(s.id) if s.id in mine else None
+        drivers = (table or {}).get("drivers") or []
+        if not drivers or refresh.season_of(table.get("season_label", "")) != year:
+            continue
+        story = season_story(s.id, table)
+        champions.append({"series": s.id, "name": s.name, "short": s.short, "driver": drivers[0]["name"],
+                          "points": drivers[0].get("points"), "done": story.get("left") == 0 and len(story.get("rounds") or []) >= 3})
+    return wrapped.build(store, request.state.email, friend_names(), year, champions)
 
 
 @app.get("/healthz")
@@ -400,7 +433,9 @@ def me(request: Request):
     email, user = request.state.email, request.state.user
     return {"email": email, "status": (user or {}).get("status", "none") if email else "signed-out",
             "admin": access.is_admin(email),
-            "settings": store.settings(email) if user and user["status"] == "approved" else None}
+            "settings": store.settings(email) if user and user["status"] == "approved" else None,
+            # Season Wrapped (lightsout/wrapped.py): the open year, and whether Home shows its card (Dec 24 - Jan 10).
+            "wrapped": {"year": y, "banner": wrapped.banner()} if (y := wrapped.wrap_year()) else None}
 
 
 @app.post("/api/request")

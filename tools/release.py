@@ -27,6 +27,9 @@ def main():
     why = ap.parse_args().perf_override
     today = date.today().isoformat()
     for day, items in sorted(changes.by_date(changes.load()).items()):
+        if day > today:   # written ahead (Wrapped, for Dec 24): released on its day, like the app shows it
+            print(f"v{day.replace('-', '.')}: not until {day}")
+            continue
         tag = "v" + day.replace("-", ".")
         notes = changes.day_notes(items) + "\n\nFull history: [CHANGELOG.md](CHANGELOG.md)"
         if why and day == today:
