@@ -915,9 +915,11 @@ html.gantry-open, html.gantry-open body { overflow: hidden; }
 .wr-tile b { display: block; font-size: 19px; font-weight: 800; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wr-tile span { display: block; margin-top: 3px; font-size: 11.5px; color: rgb(255 255 255 / .75); }
 .wr-lines, .wr-more { list-style: none; margin: 14px 0 0; padding: 0; }
-.wr-lines li, .wr-more li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid rgb(255 255 255 / .14); font-size: 14.5px; }
-.wr-lines span { color: rgb(255 255 255 / .7); }
-.wr-lines b, .wr-more b { text-align: right; font-weight: 650; }
+/* Each line: a small label over the answer, full width, so a whole sentence reads on a phone without wrapping beside it. */
+.wr-lines li, .wr-more li { display: grid; gap: 2px; padding: 9px 0; border-top: 1px solid rgb(255 255 255 / .14); }
+.wr-lines span, .wr-more span { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.wr-lines span { color: rgb(255 255 255 / .65); }
+.wr-lines b, .wr-more b { font-size: 15.5px; font-weight: 650; line-height: 1.3; }
 .wr-more { margin: 0; padding: 4px 14px; }
 .wr-more li { border-top-color: var(--border); }
 .wr-more li:first-child { border-top: 0; }

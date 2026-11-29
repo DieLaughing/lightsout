@@ -2448,10 +2448,10 @@ async function wrappedView() {
   const slot = n => ["", "to win", "P2", "P3"][n] || `P${n}`;
   const tile = (big, label) => `<div class="wr-tile"><b>${big}</b><span>${label}</span></div>`;
   const line = (k, v) => v ? `<li><span>${k}</span><b>${v}</b></li>` : "";
-  const big = p ? `<b>${p.pts}</b><span>Pick'em point${p.pts === 1 ? "" : "s"} · ${p.races} race${p.races === 1 ? "" : "s"}</span>`
+  const big = p ? `<b>${p.pts}</b><span>Pick'em point${p.pts === 1 ? "" : "s"} from ${p.races} race${p.races === 1 ? "" : "s"}</span>`
     : r ? `<b>${secs(r.best_ms)}s</b><span>your best start</span>` : `<b>${w.follows.length}</b><span>driver${w.follows.length === 1 ? "" : "s"} followed</span>`;
-  const tiles = [p && tile(`${p.duels.won}–${p.duels.lost}`, "duels"), p && tile(`★ ${p.locks.won}–${p.locks.lost}`, "locks"),
-    p && tile(`🎯 ${p.exact}`, `exact call${p.exact === 1 ? "" : "s"}`), r && tile(`${secs(r.best_ms)}s`, "best start"),
+  const tiles = [p && tile(`${p.duels.won}–${p.duels.lost}`, "duels won–lost"), p && tile(`★ ${p.locks.won}–${p.locks.lost}`, "lock record"),
+    p && tile(`🎯 ${p.exact}`, `exact podium spot${p.exact === 1 ? "" : "s"}`), r && tile(`${secs(r.best_ms)}s`, "best start"),
     !p && tile(`${w.follows.length}`, "followed"), !p && w.champions.length && tile(`🏆 ${w.champions.length}`, "series")].filter(Boolean).slice(0, 4);
   view.innerHTML = `${backLink("#/", "Home")}
     <div class="wrap-card" style="--c:${esc(colour)}">
@@ -2459,18 +2459,18 @@ async function wrappedView() {
       <div class="wr-big">${big}</div>
       ${tiles.length ? `<div class="wr-tiles" style="--n:${tiles.length}">${tiles.join("")}</div>` : ""}
       <ul class="wr-lines">
-        ${line("Best call", p?.best_call ? `${esc(p.best_call.name)} ${slot(p.best_call.slot)} · ${esc(p.best_call.race.replace("Grand Prix", "GP"))}` : "")}
-        ${line("Finished", p?.tables[0] ? `${place(p.tables[0].place)} of ${p.tables[0].of} · ${esc(p.tables[0].name)}` : "")}
-        ${line(champ?.done ? "Champion" : "Leader", champ ? `${esc(champ.driver)} · ${esc(champ.short)}` : "")}
+        ${line("Best call", p?.best_call ? `${esc(p.best_call.name)} ${slot(p.best_call.slot)} at the ${esc(p.best_call.race.replace("Grand Prix", "GP"))}, called exactly` : "")}
+        ${line("Pick'em finish", p?.tables[0] ? `${place(p.tables[0].place)} of ${p.tables[0].of} in ${esc(p.tables[0].name)}` : "")}
+        ${line(champ ? `${esc(champ.short)} ${champ.done ? "champion" : "leader"}` : "", champ ? esc(champ.driver) : "")}
       </ul>
       <div class="wr-foot">lightsout${w.follows.length ? ` · following ${esc(w.follows.slice(0, 2).join(", "))}${w.follows.length > 2 ? ` +${w.follows.length - 2}` : ""}` : ""}</div>
     </div>
     <p class="muted small wr-hint">Screenshot the card for the group chat.</p>
     ${w.champions.length ? `<h2>Champions in your series</h2><div class="card"><ul class="wr-more">${w.champions.map(c => line(esc(c.name), `${esc(c.driver)}${c.done ? "" : " · leading"}`)).join("")}</ul></div>` : ""}
     ${p ? `<h2>Your Pick'em</h2><div class="card"><ul class="wr-more">
-      ${line("Best race", `${esc(p.best_race.race.replace("Grand Prix", "GP"))} · ${p.best_race.pts} pts`)}
-      ${p.tables.map(t => line(esc(t.name), `${place(t.place)} of ${t.of} · ${t.pts} pts`)).join("")}</ul></div>` : ""}
-    ${r ? `<h2>Reaction test</h2><div class="card"><ul class="wr-more">${line("Best start", `${secs(r.best_ms)}s`)}${line("Among friends", `${place(r.place)} of ${r.of}`)}${line("Starts tried", `${r.tries}`)}</ul></div>` : ""}
+      ${line("Best race", `${esc(p.best_race.race.replace("Grand Prix", "GP"))}: ${p.best_race.pts} point${p.best_race.pts === 1 ? "" : "s"}`)}
+      ${p.tables.map(t => line(`${esc(t.name)} finish`, `${place(t.place)} of ${t.of}, ${t.pts} point${t.pts === 1 ? "" : "s"}`)).join("")}</ul></div>` : ""}
+    ${r ? `<h2>Reaction test</h2><div class="card"><ul class="wr-more">${line("Best start", `${secs(r.best_ms)} seconds`)}${line("Among friends", `${place(r.place)} fastest of ${r.of}`)}${line("Starts tried", `${r.tries}`)}</ul></div>` : ""}
     ${w.follows.length ? `<h2>You followed</h2><p class="muted">${w.follows.map(esc).join(" · ")}</p>` : ""}`;
 }
 
