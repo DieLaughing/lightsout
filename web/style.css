@@ -899,3 +899,29 @@ html.gantry-open, html.gantry-open body { overflow: hidden; }
 .dk-credit { margin-top: 10px; }
 .dk-final > summary { padding: 12px; cursor: pointer; }
 .dk-pick .podium-pos { min-width: 3.6em; }
+
+/* Season Wrapped (#/wrapped): the card made to screenshot. Always dark, in the colour of the series you follow first. */
+.wrap-card { --c: #e10600; position: relative; overflow: hidden; margin: 8px 0 0; padding: 22px 20px 16px; border-radius: 24px; color: #f4f6f8;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--c) 78%, #0b0d12) 0%, color-mix(in srgb, var(--c) 28%, #0b0d12) 55%, #0b0d12 100%);
+  box-shadow: 0 14px 40px rgb(0 0 0 / .25); }
+.wr-k { font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: rgb(255 255 255 / .75); }
+.wr-year { margin-top: 2px; font-size: 64px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.wr-name { font-size: 22px; font-weight: 800; line-height: 1.1; text-transform: uppercase; letter-spacing: .04em; margin-top: 2px; }
+.wr-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 18px 0 14px; }
+.wr-big b { font-size: 54px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.wr-big span { font-size: 15px; color: rgb(255 255 255 / .8); }
+.wr-tiles { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px; }
+.wr-tile { padding: 10px 6px; border-radius: 14px; background: rgb(255 255 255 / .1); text-align: center; }
+.wr-tile b { display: block; font-size: 19px; font-weight: 800; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wr-tile span { display: block; margin-top: 3px; font-size: 11.5px; color: rgb(255 255 255 / .75); }
+.wr-lines, .wr-more { list-style: none; margin: 14px 0 0; padding: 0; }
+.wr-lines li, .wr-more li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid rgb(255 255 255 / .14); font-size: 14.5px; }
+.wr-lines span { color: rgb(255 255 255 / .7); }
+.wr-lines b, .wr-more b { text-align: right; font-weight: 650; }
+.wr-more { margin: 0; padding: 4px 14px; }
+.wr-more li { border-top-color: var(--border); }
+.wr-more li:first-child { border-top: 0; }
+.wr-more span { color: var(--muted); }
+.wr-foot { margin-top: 12px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: rgb(255 255 255 / .55); }
+.wr-hint { text-align: center; }
+@media (max-width: 360px) { .wr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

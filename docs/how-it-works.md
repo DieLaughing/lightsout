@@ -234,6 +234,17 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   so a corrected result corrects the table. Field (25 per class) = this year's overall order and stage top threes,
   then last year's top ten and stage top threes. Tests: tests/test_dakar.py with credited fixtures of the 2026/2027
   articles.
+- Season Wrapped (#/wrapped, GET /api/wrapped, lightsout/wrapped.py; issue #2): each person's year: race Pick'em (races,
+  points, duels and locks W-L, exact podium calls, best call = an exact podium spot (P1 first), best race, place per series
+  among friends), the Reaction test (best start, place, tries), follows, and champions (P1 of each saved table for the year;
+  `done` = season_story says no races left after 3+ rounds, else "leading") for the series their followed drivers race in
+  and the ones they made Pick'em calls in (else their first three switched-on series), at most 6. "Races caught live" from
+  the issue isn't kept per person, so it isn't there. Opens at midnight Dec 24 Eastern (wrap_year; 404 before; FIRST_YEAR
+  2026; LIGHTSOUT_WRAPPED_SHOW=1 opens it early on a staging copy), stays in Settings until next year's. /api/me `wrapped`
+  {year, banner}: Home's banner (wrappedBanner, ahead of What's new) Dec 24 - Jan 10, gone once dismissed or visited
+  (localStorage wrappedSeen<year>). Alerts.on_wrapped (from starts_loop) sends one push 9 AM-9 PM Dec 24 (sent-key
+  wrapped:<year>) to people whose Wrapped has something in it. What's new entries dated ahead stay hidden until their day
+  (/api/changes; tools/release.py skips future days).
 - Standings extras (app.season_story, added to /api/series/<id>/standings): `rounds` (every saved race this season,
   each name's finish: the season ribbon, winner tiles in the winner's team colour, your driver's finish under each),
   `left` (events after the newest round with a race, sprint or rally day: "N races left", "Season complete" at 0 with

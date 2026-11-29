@@ -852,7 +852,7 @@ async function homeView() {
   html += `<div id="upcoming">${upcomingList(upcoming, followed, today)}</div>`;
   // The get-the-app / alerts banner never holds the page up (checking alerts can wait up to 2 s for the service
   // worker): the slot shows the last answer at once and updates when the check is done.
-  paint(`<div id="getapp-slot">${bannerHtml(BANNER)}</div>` + newBanner() + html);
+  paint(`<div id="getapp-slot">${bannerHtml(BANNER)}</div>` + (wrappedBanner() || newBanner()) + html);
   getAppBanner().catch(() => "").then(b => {
     if (local("getappHidden", false)) b = "";   // dismissed while the check was waiting on the service worker
     const slot = view.querySelector("#getapp-slot");
@@ -1588,6 +1588,7 @@ async function settingsView() {
   const webcal = https.replace(/^https?:/, "webcal:");
 
   view.innerHTML = `<h1>Settings</h1>
+    ${ME?.wrapped ? `<a class="card whatsnew-link" href="#/wrapped" style="margin-bottom:8px"><b>Your ${ME.wrapped.year} Season Wrapped</b><span class="muted small">Your racing year, made to screenshot →</span></a>` : ""}
     <a class="card whatsnew-link" href="#/new"><b>What's new</b>${unseenChanges().length ? ` <span class="pill">${unseenChanges().length} new</span>` : ""}<span class="muted small">Every update to the app →</span></a>
     <a class="card whatsnew-link" href="#/report" style="margin-top:8px"><b>Report a problem or suggest an idea</b><span class="muted small">Goes straight to the to-do list →</span></a>
     <div id="myreports"></div>
@@ -2415,6 +2416,64 @@ function newBanner() {
     <a class="btn" href="#/new">See what's new</a><button class="link x" id="newbar-x" aria-label="Dismiss">✕</button></div>`;
 }
 const KIND_NAME = { new: "New", improved: "Improved", fixed: "Fixed" };
+// ---- Season Wrapped (#/wrapped, lightsout/wrapped.py) ------------------------------------------------
+// Your racing year on one card made to screenshot (always dark, in the colour of the series you follow first), the
+// rest under it. Opens on Dec 24 (the server says when, /api/me `wrapped`); Home shows a banner until Jan 10.
+function wrappedBanner() {
+  const w = ME?.wrapped;
+  if (!w?.banner || local(`wrappedSeen${w.year}`, false)) return "";
+  return `<div class="newbar wrapbar"><span class="pill">${w.year}</span><span><b>Your Season Wrapped is here</b></span>
+    <a class="btn" href="#/wrapped">See your year</a><button class="link x" id="wrapbar-x" aria-label="Dismiss">✕</button></div>`;
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest("#wrapbar-x")) return;
+  try { localStorage.setItem(`wrappedSeen${ME.wrapped.year}`, "true"); } catch { /* fine */ }
+  e.target.closest(".wrapbar")?.remove();
+});
+
+async function wrappedView() {
+  showLoading("Wrapping up your season…");
+  let w;
+  try { w = await fast("/api/wrapped"); }
+  catch (e) { view.innerHTML = `${backLink("#/", "Home")}<div class="empty">${e.status === 404 ? "Your Season Wrapped opens on December 24." : "Couldn't load it. Try again."}</div>`; return; }
+  try { localStorage.setItem(`wrappedSeen${w.year}`, "true"); } catch { /* fine */ }
+  if (w.empty) {
+    view.innerHTML = `${backLink("#/", "Home")}<h1>${w.year} Wrapped</h1><div class="empty">Nothing to wrap from ${w.year} yet: follow a driver, make a Pick'em call or try the Reaction test, and next year's is yours.</div>`;
+    return;
+  }
+  const p = w.pickem, r = w.reaction, champ = w.champions[0];
+  const colour = BY_ID[p?.tables[0]?.series || champ?.series]?.color || "#e10600";
+  const place = n => `${n}${["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th"}`;
+  const secs = ms => (ms / 1000).toFixed(3);
+  const slot = n => ["", "to win", "P2", "P3"][n] || `P${n}`;
+  const tile = (big, label) => `<div class="wr-tile"><b>${big}</b><span>${label}</span></div>`;
+  const line = (k, v) => v ? `<li><span>${k}</span><b>${v}</b></li>` : "";
+  const big = p ? `<b>${p.pts}</b><span>Pick'em point${p.pts === 1 ? "" : "s"} · ${p.races} race${p.races === 1 ? "" : "s"}</span>`
+    : r ? `<b>${secs(r.best_ms)}s</b><span>your best start</span>` : `<b>${w.follows.length}</b><span>driver${w.follows.length === 1 ? "" : "s"} followed</span>`;
+  const tiles = [p && tile(`${p.duels.won}–${p.duels.lost}`, "duels"), p && tile(`★ ${p.locks.won}–${p.locks.lost}`, "locks"),
+    p && tile(`🎯 ${p.exact}`, `exact call${p.exact === 1 ? "" : "s"}`), r && tile(`${secs(r.best_ms)}s`, "best start"),
+    !p && tile(`${w.follows.length}`, "followed"), !p && w.champions.length && tile(`🏆 ${w.champions.length}`, "series")].filter(Boolean).slice(0, 4);
+  view.innerHTML = `${backLink("#/", "Home")}
+    <div class="wrap-card" style="--c:${esc(colour)}">
+      <div class="wr-k">Lights Out · Season</div><div class="wr-year">${w.year}</div><div class="wr-name">${esc(w.name)}'s year</div>
+      <div class="wr-big">${big}</div>
+      ${tiles.length ? `<div class="wr-tiles" style="--n:${tiles.length}">${tiles.join("")}</div>` : ""}
+      <ul class="wr-lines">
+        ${line("Best call", p?.best_call ? `${esc(p.best_call.name)} ${slot(p.best_call.slot)} · ${esc(p.best_call.race.replace("Grand Prix", "GP"))}` : "")}
+        ${line("Finished", p?.tables[0] ? `${place(p.tables[0].place)} of ${p.tables[0].of} · ${esc(p.tables[0].name)}` : "")}
+        ${line(champ?.done ? "Champion" : "Leader", champ ? `${esc(champ.driver)} · ${esc(champ.short)}` : "")}
+      </ul>
+      <div class="wr-foot">lightsout${w.follows.length ? ` · following ${esc(w.follows.slice(0, 2).join(", "))}${w.follows.length > 2 ? ` +${w.follows.length - 2}` : ""}` : ""}</div>
+    </div>
+    <p class="muted small wr-hint">Screenshot the card for the group chat.</p>
+    ${w.champions.length ? `<h2>Champions in your series</h2><div class="card"><ul class="wr-more">${w.champions.map(c => line(esc(c.name), `${esc(c.driver)}${c.done ? "" : " · leading"}`)).join("")}</ul></div>` : ""}
+    ${p ? `<h2>Your Pick'em</h2><div class="card"><ul class="wr-more">
+      ${line("Best race", `${esc(p.best_race.race.replace("Grand Prix", "GP"))} · ${p.best_race.pts} pts`)}
+      ${p.tables.map(t => line(esc(t.name), `${place(t.place)} of ${t.of} · ${t.pts} pts`)).join("")}</ul></div>` : ""}
+    ${r ? `<h2>Reaction test</h2><div class="card"><ul class="wr-more">${line("Best start", `${secs(r.best_ms)}s`)}${line("Among friends", `${place(r.place)} of ${r.of}`)}${line("Starts tried", `${r.tries}`)}</ul></div>` : ""}
+    ${w.follows.length ? `<h2>You followed</h2><p class="muted">${w.follows.map(esc).join(" · ")}</p>` : ""}`;
+}
+
 function whatsNewView() {
   setNav("settings");
   const fresh = new Set(unseenChanges().map(c => c.id));
@@ -2794,6 +2853,7 @@ async function route(quiet = false) {
     else if (hash === "/admin") await adminView();
     else if (hash === "/wire") await wireView();
     else if (hash === "/new") whatsNewView();
+    else if (hash === "/wrapped") await wrappedView();
     else if (hash === "/search") await searchView();
     else if (cmp) await compareView(decodeURIComponent(cmp[1]), cmp[2] ? decodeURIComponent(cmp[2]) : "");
     else if (hash === "/app") appView();

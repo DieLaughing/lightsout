@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 
-from . import follow, watch
+from . import follow, watch, wrapped
 from .db import Store
 from .push import Pusher
 from .series import BY_ID, SERIES
@@ -142,6 +142,22 @@ class Alerts:
                 sent += 1
                 await self.send(p["subs"], {"title": f"{who[0]} · {n['source']}", "body": n["title"],
                                             "url": n["url"], "tag": n["id"]})
+
+    async def on_wrapped(self, now: datetime | None = None) -> int:
+        """Season Wrapped is open: one push at 9 AM on Dec 24 (wrapped.announce_due) to everyone whose Wrapped has
+        something in it. Sent once a year; marked before sending so a restart can't repeat it."""
+        key = wrapped.announce_due(now)
+        if not key or self.store.was_sent(key):
+            return 0
+        self.store.mark_sent([key])
+        year = int(key.split(":")[1])
+        n = 0
+        for p in self.people():
+            if wrapped.has_year(self.store, p["email"], year):
+                n += await self.send(p["subs"], {"title": f"Your {year} Season Wrapped is here",
+                                                 "body": "Your Pick'em calls, your best start and the champions you followed. Made to screenshot.",
+                                                 "url": f"{self.base}/#/wrapped", "tag": key})
+        return n
 
     async def send(self, subs: list[dict], payload: dict) -> int:
         delivered = 0
