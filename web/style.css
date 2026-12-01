@@ -583,7 +583,14 @@ a.item { text-decoration: none; color: inherit; }
 /* ---- Winter in the paddock: a series between seasons (champion, days to the opener, testing, moves) ---- */
 .pks { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 2px; align-items: flex-start; }
 .pks::-webkit-scrollbar { display: none; }
-@media (pointer: fine) and (min-width: 760px) { .pks { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; } }
+/* With a mouse: a two-up grid. Cards in a row share one height (Silly season sits on the bottom edge of each), and an
+   odd card out takes the full width, so a tall card (MotoGP's testing list) never leaves a hole beside it. */
+@media (pointer: fine) and (min-width: 760px) {
+  .pks { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; align-items: stretch; }
+  .pks .pk { display: flex; flex-direction: column; }
+  .pks .pk:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .pks .pk-more, .pks .pk-quiet { margin-top: auto; padding-top: 14px; }
+}
 .pk { flex: 0 0 min(88%, 400px); scroll-snap-align: start; box-sizing: border-box; padding: 14px 16px 12px; border-radius: 16px; border: 1px solid var(--border); border-left: 3px solid var(--tcr);
   background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 12%, var(--surface)) 0%, var(--surface) 70%); }
 .pk-champ { margin-top: 10px; font-size: 15px; }
