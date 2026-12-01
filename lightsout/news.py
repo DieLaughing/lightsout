@@ -1,11 +1,11 @@
-"""Racing news for the Wire: free RSS feeds, tagged with series, drivers and teams.
+"""Racing news for News and Home's Top stories: free RSS feeds, tagged with series, drivers and teams.
 
 Motorsport.com has one feed per series, so its stories arrive knowing their series; the mixed feeds
 (RACER, The Race, Motorsport.com's GT feed) get series from a series the headline names ("2027 IndyCar season"),
 else the text, else from whoever the story mentions. We link out and never copy articles.
 
 cluster() folds the same story from several outlets into one item (the first to publish it) with the others under
-`also`, so the Wire and Home's Top stories show each story once.
+`also`, so News and Home's Top stories show each story once; repeats() keeps news alerts to one a story.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import json
 import logging
 import re
 import xml.etree.ElementTree as ET
-from datetime import timezone
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
 
@@ -168,10 +168,10 @@ def _words(title: str) -> set[str]:
 
 def cluster(items: list[dict]) -> list[dict]:
     """News items (newest first) with the same story from other outlets folded in: the earliest copy leads and the
-    others go under `also` ({source, url, title}). Driver names don't count as shared words (every Qatar story names
-    Russell and Antonelli), and two stories naming different drivers are never one story (two crew-chief changes). Same story, from different outlets within SAME_WITHIN = headlines sharing 3+ other words
-    and half of the shorter one's, or naming the same two or more drivers and sharing another word or two (half)."""
-    from datetime import datetime
+    others go under `also` ({source, url, title}). Same story, from different outlets within SAME_WITHIN = headlines
+    sharing 3+ words and half of the shorter one's, or naming the same two or more drivers and sharing a third of the
+    shorter one's other words. Driver names don't count as shared words (every Qatar story names Russell and
+    Antonelli), and stories naming different drivers are never one story (two crew-chief changes)."""
     name_words = lambda i: {w for d in i["drivers"] for w in _words(d)}
     groups: list[list[dict]] = []
     recent: list[list[dict]] = []   # groups whose lead is within SAME_WITHIN of the item being placed

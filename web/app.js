@@ -2132,6 +2132,7 @@ const loadNames = async () => (NAMES ||= await api("/api/names").catch(() => ({ 
 const wireState = () => {
   const st = { kind: "news", series: "", driver: "", team: "", mine: false, ...local("wire", {}) };
   if (st.kind !== "events") st.kind = "news";   // "All" (news and events mixed) is gone
+  if (!follows().length) st.mine = false;      // For you with nobody followed: no chip to show it, so every series
   return st;
 };
 const wirePath = st => {
@@ -2857,7 +2858,7 @@ const VIEW_DEEP = [[/^\/series\/[\w-]+(?:\/\w+)?$/, "series/:id"], [/^\/live\/[\
   [/^\/driver\/.+$/, "driver/:name"], [/^\/team\/.+$/, "team/:name"], [/^\/story\/[\w-]+\/.+$/, "story/:id"],
   [/^\/event\/[\w-]+\/.+$/, "event/:id"], [/^\/track\/[\w-]+$/, "track/:id"],
   [/^\/standings\/[\w-]+(?:\/\w+)?$/, "standings/:series"], [/^\/picks\/[\w-]+(?:\/.+)?$/, "picks/:sub"], [/^\/compare\/.+$/, "compare"]];
-const VIEW_NAME = { home: "Home", wire: "Race Wire", new: "What's new", app: "Get the app", series: "Series list",
+const VIEW_NAME = { home: "Home", wire: "News", new: "What's new", app: "Get the app", series: "Series list",
   settings: "Settings", standings: "Standings", picks: "Pick'em", report: "Report a problem", "series/:id": "A series' page",
   "live/:series": "Live timing", "driver/:name": "Driver page", "team/:name": "Team page", "story/:id": "Race story",
   "event/:id": "Event page", "track/:id": "Track page", "standings/:series": "Standings, a series",
