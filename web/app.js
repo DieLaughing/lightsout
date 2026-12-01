@@ -587,6 +587,7 @@ function heroCards(cards, heroEvent) {
     };
     if (rows) {
       return (mine.length ? mine : [null]).map((c, i) => `<div class="frow" data-href="${href}" style="--tc:${esc(c?.color || BY_ID[f.series[0]]?.color || "var(--muted)")}">
+        ${c ? `<span class="hero-bg frow-bg" aria-hidden="true">${esc((c.row || c.name).trim().split(/\s+/).pop().toLowerCase())}</span>` : ""}
         <div class="frow-main"><div class="frow-top">${chip(c?.series || f.series[0])}<a class="who-link" href="${href}"><b>${esc(c?.row || c?.name || f.name)}</b> ›</a>${c?.team ? `<span class="hero-team">${esc(c.team)}</span>` : ""}</div>
           ${c ? `<div class="frow-stats"><b>P${c.pos}</b>${c.kind === "class" ? " in class" : c.kind === "team" ? " teams" : ""} · ${pts(c.points)} pts${c.wins != null ? ` · ${c.wins} ${c.wins === 1 ? "win" : "wins"}` : ""}${c.behind != null ? ` · −${pts(c.behind)} to the leader` : c.pos === 1 ? " · leading" : ""}</div>` : ""}
           ${foot(i === 0, c?.series || f.series[0])}</div>${c ? formBars(c.form?.slice(-10)) : ""}</div>`);

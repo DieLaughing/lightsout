@@ -142,7 +142,7 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   Cards link straight to the article ("About Max Verstappen" when it's a follow); "All news ›" opens News. A side-
   scroller on phones, a grid with a mouse.
 - Following on Home (web/app.js heroCards): one or two cards = the big team-colour cards; three or more (ROWS_FROM) =
-  compact rows (.frow: chip, name, team, "P2 · 316 pts · 4 wins · −111 to the leader", last 10 rounds of form bars;
+  compact rows (.frow: the big card's faded surname behind it, chip, name, team, "P2 · 316 pts · 4 wins · −111 to the leader", last 10 rounds of form bars;
   bars and team hidden under 420 px; two or three columns with a mouse). "Next:" is left off when it's the weekend
   card's race (it said the same race on every F1 follow). 2026-11-30: 10 of 11 people followed nobody.
 - Weekend card pick with nothing followed: the earliest session's meeting (same place, within 4 days) leads with its

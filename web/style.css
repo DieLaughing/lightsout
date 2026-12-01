@@ -646,6 +646,10 @@ a.item { text-decoration: none; color: inherit; }
 .frows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .frow { min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--border); cursor: pointer;
   background: linear-gradient(100deg, color-mix(in srgb, var(--tc) 22%, var(--surface)) 0%, var(--surface) 55%); box-shadow: inset 3px 0 0 var(--tcr); }
+.frow { position: relative; overflow: hidden; }
+.frow > :not(.frow-bg) { position: relative; }
+/* The big card's faded surname, kept for the rows: behind the name, as tall as the row */
+.frow-bg { top: -12px; left: -6px; font-size: 80px; color: color-mix(in srgb, var(--tc) 16%, transparent); }
 .frow-main { flex: 1; min-width: 0; }
 .frow-top { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; }
 .frow-top .who-link { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); text-decoration: none; }
