@@ -121,8 +121,12 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   (tabs Stories / Race events; the old mixed "All" is gone), then For you (mine=1) / All my series / one series (only
   series with stories, busiest first, one sideways row on phones); "Find a driver or team" is folded. /api/wire runs
   news.cluster(): the same story from other outlets (3+ shared headline words that aren't driver names and half of the
-  shorter headline's, or the same 2+ drivers and a shared word, within 36 h, never two from one outlet) folds into the
-  first to publish it, the others under `also` ("Also in Autosport, RACER"); ~13% of stories. Stored stories get their
+  shorter headline's, or the same 2+ drivers and a shared word, within 36 h, never two from one outlet, never two naming
+  different drivers) folds into the
+  first to publish it, the others under `also` ("Also in Autosport, RACER"); ~13% of stories. News alerts go out once a
+  story (news.repeats in Alerts.on_news: a copy of a story already known in the last 36 h, or a later copy in the same
+  batch, doesn't alert). Follow matching (alerts.matches, web isMine): a tag inside a longer follow counts only when
+  it's 60%+ of it ("Mercedes" isn't "Mercedes-AMG Team Verstappen Racing"; "Red Bull Racing" is "Oracle Red Bull Racing"). Stored stories get their
   tags rewritten while still in their feed (Store.add_news), so tagging fixes reach them.
   Tagging (lightsout/names.py; grids + data/teams.yaml aliases): full names anywhere; a surname alone only when unique
   among the candidates, not an everyday word, not inside a team name/alias or car make (names.MAKES: "Arrow McLaren",
@@ -137,6 +141,13 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   switched-on series: about your follows +4, a followed series +1.5, +1 per other outlet (max 3), minus an hour/12.
   Cards link straight to the article ("About Max Verstappen" when it's a follow); "All news ›" opens News. A side-
   scroller on phones, a grid with a mouse.
+- Following on Home (web/app.js heroCards): one or two cards = the big team-colour cards; three or more (ROWS_FROM) =
+  compact rows (.frow: chip, name, team, "P2 · 316 pts · 4 wins · −111 to the leader", last 10 rounds of form bars;
+  bars and team hidden under 420 px; two or three columns with a mouse). "Next:" is left off when it's the weekend
+  card's race (it said the same race on every F1 follow). 2026-11-30: 10 of 11 people followed nobody.
+- Weekend card pick with nothing followed: the earliest session's meeting (same place, within 4 days) leads with its
+  highest series in SERIES order (F1 at Abu Dhabi, not F2's qualifying the day before). Winter in the paddock with
+  nothing followed: three series with a date to count down to first; testing shows the next two dates, the rest fold.
 - Home on a wide screen (end of web/style.css; mouse + window >= 1000 px; Home = main:has(> #upcoming), other pages
   stay 760 px): the column grows with the window to 1240 px; the weekend card puts title/countdown/your driver/reaction
   test on the left and the timeline on the right (about half the height); Winter in the paddock, Following, Top stories

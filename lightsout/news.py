@@ -157,7 +157,8 @@ async def fetch_all(tagger: Tagger) -> tuple[list[dict], dict[str, str | None]]:
 # ---- one story, several outlets -----------------------------------------------------------------
 STOP = {"with", "from", "that", "this", "after", "before", "into", "over", "about", "their", "they", "have", "will",
         "says", "said", "what", "when", "were", "been", "more", "than", "just", "only", "being", "still", "first",
-        "season", "race", "racing", "driver", "drivers", "team", "teams", "year", "2026", "2027", "news", "could", "would"}
+        "season", "race", "racing", "driver", "drivers", "team", "teams", "year", "2026", "2027", "news", "could", "would",
+        "gets", "takes", "makes", "gives", "sets", "goes", "back", "next", "last", "ahead", "amid", "like", "much"}
 SAME_WITHIN = 36 * 3600   # seconds: the same story published by another outlet within a day and a half
 
 
@@ -168,7 +169,7 @@ def _words(title: str) -> set[str]:
 def cluster(items: list[dict]) -> list[dict]:
     """News items (newest first) with the same story from other outlets folded in: the earliest copy leads and the
     others go under `also` ({source, url, title}). Driver names don't count as shared words (every Qatar story names
-    Russell and Antonelli). Same story, from different outlets within SAME_WITHIN = headlines sharing 3+ other words
+    Russell and Antonelli), and two stories naming different drivers are never one story (two crew-chief changes). Same story, from different outlets within SAME_WITHIN = headlines sharing 3+ other words
     and half of the shorter one's, or naming the same two or more drivers and sharing another word or two (half)."""
     from datetime import datetime
     name_words = lambda i: {w for d in i["drivers"] for w in _words(d)}
@@ -180,7 +181,7 @@ def cluster(items: list[dict]) -> list[dict]:
         recent = [g for g in recent if t - g[0]["_t"] <= SAME_WITHIN]
         for g in recent:
             lead = g[0]
-            if any(x["source"] == i["source"] for x in g):
+            if any(x["source"] == i["source"] for x in g) or (ds and lead["_d"] and not ds & lead["_d"]):
                 continue
             shared = len(w & lead["_w"])
             if not shared:
@@ -204,4 +205,18 @@ def cluster(items: list[dict]) -> list[dict]:
             lead["teams"] = sorted({d for x in g for d in x["teams"]})
         out.append(lead)
     out.sort(key=lambda i: i["time"], reverse=True)
+    return out
+
+
+def repeats(items: list[dict], recent: list[dict]) -> set[str]:
+    """Ids among `items` (just arrived) that are another copy of a story: one already known (in `recent`, so already
+    alerted or skipped), or that came in with an earlier copy in the same batch. The news alert goes out once a story."""
+    fresh = {i["id"] for i in items}
+    pool = {i["id"]: i for i in [*recent, *items] if i.get("time")}
+    by_url = {i["url"]: i["id"] for i in pool.values()}
+    out = set()
+    for g in cluster(list(pool.values())):
+        ids = [g["id"], *(by_url[a["url"]] for a in g.get("also", []))]
+        known = any(x not in fresh for x in ids)
+        out |= {x for x in ids if x in fresh and (known or x != g["id"])}
     return out

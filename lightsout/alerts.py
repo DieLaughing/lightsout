@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 
-from . import follow, watch, wrapped
+from . import follow, news, watch, wrapped
 from .db import Store
 from .push import Pusher
 from .series import BY_ID, SERIES
@@ -38,11 +38,12 @@ def _iso(dt: datetime) -> str:
 
 def matches(follows: set[str], names: list[str]) -> list[str]:
     """Which of `names` (drivers, teams) someone follows. Follows are free text, so "Red Bull" follows
-    "Red Bull Racing" and the reverse."""
+    "Red Bull Racing", and "Oracle Red Bull Racing" follows it too; but a name has to be most of a longer follow
+    (60%), or "Mercedes-AMG Team Verstappen Racing" would follow every Mercedes story."""
     hits = []
     for n in names:
         k = follow.normalise(n)
-        if any(k == f or (len(f) >= 4 and (f in k or k in f)) for f in follows):
+        if any(k == f or (len(f) >= 4 and (f in k or (k in f and len(k) >= 0.6 * len(f)))) for f in follows):
             hits.append(n)
     return hits
 
@@ -129,6 +130,9 @@ class Alerts:
         cutoff = _iso(datetime.now(timezone.utc) - NEWS_RECENT)
         items = [n for n in items if n["time"] >= cutoff and not self.store.was_sent(f"news:{n['id']}")]
         self.store.mark_sent([f"news:{n['id']}" for n in items])
+        window = _iso(datetime.now(timezone.utc) - timedelta(seconds=news.SAME_WITHIN))
+        again = news.repeats(items, [n for n in self.store.news(limit=300) if n["time"] >= window])
+        items = [n for n in items if n["id"] not in again]   # the same story from another outlet: one alert, not four
         if not items:
             return
         for p in self.people():

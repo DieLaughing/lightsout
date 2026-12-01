@@ -9,7 +9,7 @@ This file is generated from `data/changes.yaml` by `tools/changelog.py`; edit th
 
 ## November 30, 2026
 
-- **Improved: Top stories on Home, and a calmer News page.** Home now shows the few stories that matter to you from the last two days: news about the drivers and teams you follow first, then your series, then whatever several outlets are covering. Tap one to read it, or All news for the rest. The Wire is now called News and lives in the menu: each story shows once even when four outlets ran it, the series picker is one row, and stories land in the right series and with the right drivers far more often. On a computer, Home also spreads out to fill a wide window.
+- **Improved: Top stories on Home, and a calmer News page.** Home now shows the few stories that matter to you from the last two days: news about the drivers and teams you follow first, then your series, then whatever several outlets are covering. Tap one to read it, or All news for the rest. The Wire is now called News and lives in the menu: each story shows once even when four outlets ran it, the series picker is one row, and stories land in the right series and with the right drivers far more often. If you follow three or more drivers, they're now compact rows instead of big cards, so the schedule isn't pushed screens down, and news alerts come once per story instead of once per outlet. On a computer, Home also spreads out to fill a wide window.
 
 ## November 28, 2026
 

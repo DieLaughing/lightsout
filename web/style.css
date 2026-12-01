@@ -374,6 +374,8 @@ input:disabled { opacity: .6; }
 .newbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0; padding: 10px 12px; border-radius: 12px;
   background: var(--surface); border: 1px solid var(--border); font-size: 13.5px; }
 .newbar > span:nth-child(2) { flex: 1; min-width: 120px; }
+.newbar { position: relative; padding-right: 38px; }
+.newbar #newbar-x { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); }   /* never wraps onto a line of its own */
 .whatsnew-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-decoration: none; padding: 12px 14px; margin-top: 12px; }
 .whatsnew-link .muted { margin-left: auto; }
 .change { padding: 12px 14px; border-top: 1px solid var(--border); }
@@ -584,9 +586,9 @@ a.item { text-decoration: none; color: inherit; }
 .on-chip span { opacity: .7; margin-left: 2px; }
 
 /* ---- Team colour (--tc from colors.yaml) made readable on either theme ---- */
-.hero, .wk, .pk, .title-fight, .ribbon, .standings .srow { --tcr: color-mix(in oklab, var(--tc, var(--muted)) 78%, black); }
+.hero, .frow, .wk, .pk, .title-fight, .ribbon, .standings .srow { --tcr: color-mix(in oklab, var(--tc, var(--muted)) 78%, black); }
 @media (prefers-color-scheme: dark) {
-  .hero, .wk, .pk, .title-fight, .ribbon, .standings .srow { --tcr: color-mix(in oklab, var(--tc, var(--muted)) 62%, white); }
+  .hero, .frow, .wk, .pk, .title-fight, .ribbon, .standings .srow { --tcr: color-mix(in oklab, var(--tc, var(--muted)) 62%, white); }
 }
 .standings .tteam { color: var(--tcr); font-weight: 600; }
 .standings .tteam-name::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px;
@@ -608,13 +610,15 @@ a.item { text-decoration: none; color: inherit; }
 .pk-champ { margin-top: 10px; font-size: 15px; }
 .pk-cup { display: block; font-size: 12px; color: var(--muted); }
 .pk-count { margin-top: 10px; font-variant-numeric: tabular-nums; }
-.pk-count b { font-size: 44px; font-weight: 250; letter-spacing: -.03em; line-height: 1; }
+.pk-count b { font-size: 36px; font-weight: 250; letter-spacing: -.03em; line-height: 1; }
 .pk-count small { margin-left: 4px; font-size: 13px; font-weight: 750; color: var(--muted); }
 .pk-to { font-size: 13.5px; margin-top: 2px; }
 .pk-h { margin: 14px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .pk-tests, .pk-moves { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
 .pk-tests li > span:first-child { display: inline-block; min-width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pk-tests li.on { font-weight: 650; }
+.pk-tmore summary { cursor: pointer; margin-top: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.pk-tmore .pk-tests { margin-top: 6px; }
 .pks .pk:only-child { flex-basis: 100%; }
 .pk-moves { margin-top: 8px; }
 .pk-moves a { color: var(--text); text-decoration: none; font-weight: 500; }
@@ -637,6 +641,22 @@ a.item { text-decoration: none; color: inherit; }
 @media (pointer: fine) and (min-width: 760px) {
   .tss { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); overflow: visible; }
 }
+
+/* ---- Following as rows (three follows or more): name, place and points on one line, the season's form on the right ---- */
+.frows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.frow { min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--border); cursor: pointer;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--tc) 22%, var(--surface)) 0%, var(--surface) 55%); box-shadow: inset 3px 0 0 var(--tcr); }
+.frow-main { flex: 1; min-width: 0; }
+.frow-top { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; }
+.frow-top .who-link { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); text-decoration: none; }
+.frow-top .who-link { flex: 0 0 auto; max-width: 100%; }
+.frow-top .hero-team { flex: 0 1 auto; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frow-stats { margin-top: 3px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.frow-stats b { color: var(--text); }
+.frow .hero-foot { margin-top: 4px; padding-top: 0; border-top: 0; font-size: 12px; }
+.frow .formbars { flex: none; width: 84px; height: 26px; margin: 0; gap: 2px; }
+@media (max-width: 420px) { .frow .hero-team, .frow .formbars { display: none; } }
+@media (pointer: fine) and (min-width: 760px) { .frows { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); } }
 
 /* ---- Following: hero cards. A side-scroller on phones, a grid with a mouse ---- */
 .heroes { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 2px; }

@@ -393,3 +393,32 @@ def test_reaction_leaderboard_keeps_the_best_and_refuses_impossible_starts(app_c
     assert c.post("/api/reaction", json={"ms": 40}).status_code == 422          # nobody reacts in 0.04 s
     assert c.post("/api/reaction", json={"ms": "x"}).status_code == 400
     assert "@" not in str(c.get("/api/reaction").json())                       # emails never leave the server
+
+
+def test_a_name_inside_a_long_follow_needs_to_be_most_of_it():
+    from lightsout.alerts import matches
+    from lightsout.follow import normalise
+    f = {normalise("Mercedes-AMG Team Verstappen Racing"), normalise("Oracle Red Bull Racing"), normalise("Norris")}
+    assert matches(f, ["Mercedes"]) == []                      # not every Mercedes story
+    assert matches(f, ["Red Bull Racing"]) == ["Red Bull Racing"]
+    assert matches(f, ["Lando Norris"]) == ["Lando Norris"]
+
+
+def test_stories_about_different_drivers_never_merge():
+    from lightsout import news
+    n = lambda id, src, title, drivers: {"id": id, "source": src, "title": title, "time": "2026-11-30T10:00:00Z",
+                                         "url": f"https://x/{id}", "series": ["cup"], "drivers": drivers, "teams": []}
+    out = news.cluster([n("a", "Motorsport.com", "Shane van Gisbergen gets new crew chief for 2027 NASCAR Cup season", ["Shane Van Gisbergen"]),
+                        n("b", "RACER", "McDowell gets new crew chief as Doran returns to Spire for 2027 Cup season", ["Michael McDowell"])])
+    assert len(out) == 2 and not any(i.get("also") for i in out)
+
+
+def test_one_news_alert_per_story(tmp_path):
+    al, p = _alerts(tmp_path, ["Lando Norris"])
+    t = (datetime.now(timezone.utc) - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    story = lambda id, src: {"id": id, "time": t, "title": "Lando Norris fears Mercedes on a different level in Qatar",
+                             "url": f"https://x/{id}", "source": src, "series": ["f1"], "drivers": ["Lando Norris"], "teams": []}
+    asyncio.run(al.on_news(al.store.add_news([story("n1", "RACER")])))
+    assert len(p.sent) == 1
+    asyncio.run(al.on_news(al.store.add_news([story("n2", "Motorsport.com"), story("n3", "Autosport")])))
+    assert len(p.sent) == 1                                   # the other outlets' copies don't alert again
