@@ -2517,49 +2517,6 @@ document.addEventListener("click", e => {
   e.target.closest(".wrapbar")?.remove();
 });
 
-async function wrappedView() {
-  showLoading("Wrapping up your season…");
-  let w;
-  try { w = await fast("/api/wrapped"); }
-  catch (e) { view.innerHTML = `${backLink("#/", "Home")}<div class="empty">${e.status === 404 ? "Your Season Wrapped opens on December 24." : "Couldn't load it. Try again."}</div>`; return; }
-  try { localStorage.setItem(`wrappedSeen${w.year}`, "true"); } catch { /* fine */ }
-  if (w.empty) {
-    view.innerHTML = `${backLink("#/", "Home")}<h1>${w.year} Wrapped</h1><div class="empty">Nothing to wrap from ${w.year} yet: follow a driver, make a Pick'em call or try the Reaction test, and next year's is yours.</div>`;
-    return;
-  }
-  const p = w.pickem, r = w.reaction, champ = w.champions[0];
-  const colour = BY_ID[p?.tables[0]?.series || champ?.series]?.color || "#e10600";
-  const place = n => `${n}${["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th"}`;
-  const secs = ms => (ms / 1000).toFixed(3);
-  const slot = n => ["", "to win", "P2", "P3"][n] || `P${n}`;
-  const tile = (big, label) => `<div class="wr-tile"><b>${big}</b><span>${label}</span></div>`;
-  const line = (k, v) => v ? `<li><span>${k}</span><b>${v}</b></li>` : "";
-  const big = p ? `<b>${p.pts}</b><span>Pick'em point${p.pts === 1 ? "" : "s"} from ${p.races} race${p.races === 1 ? "" : "s"}</span>`
-    : r ? `<b>${secs(r.best_ms)}s</b><span>your best start</span>` : `<b>${w.follows.length}</b><span>driver${w.follows.length === 1 ? "" : "s"} followed</span>`;
-  const tiles = [p && tile(`${p.duels.won}–${p.duels.lost}`, "duels won–lost"), p && tile(`★ ${p.locks.won}–${p.locks.lost}`, "lock record"),
-    p && tile(`🎯 ${p.exact}`, `exact podium spot${p.exact === 1 ? "" : "s"}`), r && tile(`${secs(r.best_ms)}s`, "best start"),
-    !p && tile(`${w.follows.length}`, "followed"), !p && w.champions.length && tile(`🏆 ${w.champions.length}`, "series")].filter(Boolean).slice(0, 4);
-  view.innerHTML = `${backLink("#/", "Home")}
-    <div class="wrap-card" style="--c:${esc(colour)}">
-      <div class="wr-k">Lights Out · Season</div><div class="wr-year">${w.year}</div><div class="wr-name">${esc(w.name)}'s year</div>
-      <div class="wr-big">${big}</div>
-      ${tiles.length ? `<div class="wr-tiles" style="--n:${tiles.length}">${tiles.join("")}</div>` : ""}
-      <ul class="wr-lines">
-        ${line("Best call", p?.best_call ? `${esc(p.best_call.name)} ${slot(p.best_call.slot)} at the ${esc(p.best_call.race.replace("Grand Prix", "GP"))}, called exactly` : "")}
-        ${line("Pick'em finish", p?.tables[0] ? `${place(p.tables[0].place)} of ${p.tables[0].of} in ${esc(p.tables[0].name)}` : "")}
-        ${line(champ ? `${esc(champ.short)} ${champ.done ? "champion" : "leader"}` : "", champ ? esc(champ.driver) : "")}
-      </ul>
-      <div class="wr-foot">lightsout${w.follows.length ? ` · following ${esc(w.follows.slice(0, 2).join(", "))}${w.follows.length > 2 ? ` +${w.follows.length - 2}` : ""}` : ""}</div>
-    </div>
-    <p class="muted small wr-hint">Screenshot the card for the group chat.</p>
-    ${w.champions.length ? `<h2>Champions in your series</h2><div class="card"><ul class="wr-more">${w.champions.map(c => line(esc(c.name), `${esc(c.driver)}${c.done ? "" : " · leading"}`)).join("")}</ul></div>` : ""}
-    ${p ? `<h2>Your Pick'em</h2><div class="card"><ul class="wr-more">
-      ${line("Best race", `${esc(p.best_race.race.replace("Grand Prix", "GP"))}: ${p.best_race.pts} point${p.best_race.pts === 1 ? "" : "s"}`)}
-      ${p.tables.map(t => line(`${esc(t.name)} finish`, `${place(t.place)} of ${t.of}, ${t.pts} point${t.pts === 1 ? "" : "s"}`)).join("")}</ul></div>` : ""}
-    ${r ? `<h2>Reaction test</h2><div class="card"><ul class="wr-more">${line("Best start", `${secs(r.best_ms)} seconds`)}${line("Among friends", `${place(r.place)} fastest of ${r.of}`)}${line("Starts tried", `${r.tries}`)}</ul></div>` : ""}
-    ${w.follows.length ? `<h2>You followed</h2><p class="muted">${w.follows.map(esc).join(" · ")}</p>` : ""}`;
-}
-
 function whatsNewView() {
   setNav("settings");
   const fresh = new Set(unseenChanges().map(c => c.id));
@@ -2619,63 +2576,9 @@ const ago = iso => {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 };
 
-// Page views (anonymous, your own not counted): which pages friends actually open.
-function usageBlock(u) {
-  if (!u?.pages.length) return `<h2>Page views</h2><div class="card"><div class="empty">No views counted yet.</div></div>`;
-  const month = u.pages.reduce((n, p) => n + p.month, 0);
-  return `<h2>Page views</h2>
-    <div class="card"><table class="board"><tr><th>Page</th><th>7 days</th><th>30 days</th><th>Since ${esc(u.first)}</th></tr>
-      ${u.pages.map(p => `<tr><td>${esc(VIEW_NAME[p.route] || p.route)}</td><td>${p.week}</td><td>${p.month}</td><td>${p.all}</td></tr>`).join("")}
-    </table></div>
-    <p class="small muted">${month} views in the last 30 days. Counted per page and day, never who; your own views aren't counted.</p>`;
-}
-
-async function adminView() {
-  setNav("admin");
-  if (!ME.admin) { view.innerHTML = `<div class="empty">Admin only.</div>`; return; }
-  const send = (path, method, body) => fetch(path, { method, headers: { "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined }).then(r => r.json());
-  const d = await api("/api/admin");
-  const people = st => d.users.filter(u => u.status === st);
-  const row = (u, buttons) => `<div class="person"><span class="em">${esc(u.email)}</span><span class="when">${esc(ago(u.requested || u.decided))}</span>${buttons}</div>`;
-  const btn = (email, status, label, primary) => `<button class="${primary ? "btn primary" : "btn"}" data-email="${esc(email)}" data-status="${status}">${label}</button>`;
-  const pending = people("pending"), approved = people("approved"), other = d.users.filter(u => ["denied", "revoked"].includes(u.status));
-  const openInvites = d.invites.filter(i => i.uses.length < i.max_uses);
-  view.innerHTML = `${backLink("#/settings", "Settings")}<h1>Admin</h1>
-    <h2>Waiting for approval</h2>
-    <div class="card">${pending.length ? pending.map(u => row(u, btn(u.email, "approved", "Approve", true) + btn(u.email, "denied", "Deny"))).join("") : `<div class="empty">Nobody waiting.</div>`}</div>
-    <h2>Invite a friend</h2>
-    <div class="card"><div class="copyrow"><input type="text" id="note" placeholder="Who it's for (optional)"><input type="number" id="uses" min="1" max="50" value="1" inputmode="numeric" aria-label="How many people" title="How many people can use it" style="flex:none;width:4.5em"><button class="btn primary" id="mkinvite">Make link</button></div>
-      <div id="newlink"></div>
-      ${openInvites.map(i => `<div class="person"><span class="em">${esc(i.note || "Unnamed invite")}
-          <div class="when">${i.max_uses > 1 ? `${i.uses.length} of ${i.max_uses} joined` : "For one person"}${i.uses.length ? `: ${i.uses.map(u => esc(u.email)).join(", ")}` : ""}</div></span>
-        <span class="when">${esc(ago(i.created))}</span>
-        <button class="btn" data-copy="${esc(i.link)}">Copy link</button><button class="btn" data-del="${esc(i.code)}">${i.uses.length ? "Close" : "Delete"}</button></div>`).join("")}</div>
-    <p class="small muted">Set how many people can use a link (one for a single friend, more for a group chat). Whoever signs in with it is approved straight away. Close a group link to stop it.</p>
-    <h2>Approved (${approved.length})</h2>
-    <div class="card">${approved.map(u => row(u, ME.email === u.email ? `<span class="small muted">You</span>` : btn(u.email, "revoked", "Revoke"))).join("")}</div>
-    ${other.length ? `<h2>Denied or revoked</h2><div class="card">${other.map(u => row(u, btn(u.email, "approved", "Approve"))).join("")}</div>` : ""}
-    ${usageBlock(d.usage)}`;
-  view.querySelectorAll("[data-status]").forEach(b => b.addEventListener("click", async () => {
-    b.disabled = true;
-    await send("/api/admin/users", "POST", { email: b.dataset.email, status: b.dataset.status });
-    adminView();
-  }));
-  const copy = async (text, b) => {
-    try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { prompt("Copy this link:", text); }
-  };
-  view.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", () => copy(b.dataset.copy, b)));
-  view.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
-    await send(`/api/admin/invites/${encodeURIComponent(b.dataset.del)}`, "DELETE");
-    adminView();
-  }));
-  document.getElementById("mkinvite").addEventListener("click", async () => {
-    const r = await send("/api/admin/invites", "POST", { note: document.getElementById("note").value, uses: +document.getElementById("uses").value || 1 });
-    await adminView();
-    document.getElementById("newlink").innerHTML = `<div class="copyrow"><input type="text" readonly value="${esc(r.link)}"><button class="btn" id="copynew">Copy</button></div>`;
-    document.getElementById("copynew").addEventListener("click", e => copy(r.link, e.target));
-  });
-}
+// Admin (owner only) and Season Wrapped (open from Dec 24) load on demand: nobody else's first visit downloads them.
+const adminView = () => import("./admin.js?v=1").then(m => m.render({ ME, api, esc, ago, view, setNav, backLink }));
+const wrappedView = () => import("./wrapped.js?v=1").then(m => m.render({ fast, esc, view, backLink, showLoading, BY_ID }));
 
 // ---- router -------------------------------------------------------------------
 // ---- Bug reports ------------------------------------------------------------------------------
@@ -2858,11 +2761,6 @@ const VIEW_DEEP = [[/^\/series\/[\w-]+(?:\/\w+)?$/, "series/:id"], [/^\/live\/[\
   [/^\/driver\/.+$/, "driver/:name"], [/^\/team\/.+$/, "team/:name"], [/^\/story\/[\w-]+\/.+$/, "story/:id"],
   [/^\/event\/[\w-]+\/.+$/, "event/:id"], [/^\/track\/[\w-]+$/, "track/:id"],
   [/^\/standings\/[\w-]+(?:\/\w+)?$/, "standings/:series"], [/^\/picks\/[\w-]+(?:\/.+)?$/, "picks/:sub"], [/^\/compare\/.+$/, "compare"]];
-const VIEW_NAME = { home: "Home", wire: "News", new: "What's new", app: "Get the app", series: "Series list",
-  settings: "Settings", standings: "Standings", picks: "Pick'em", report: "Report a problem", "series/:id": "A series' page",
-  "live/:series": "Live timing", "driver/:name": "Driver page", "team/:name": "Team page", "story/:id": "Race story",
-  "event/:id": "Event page", "track/:id": "Track page", "standings/:series": "Standings, a series",
-  "picks/:sub": "Pick'em, a race or table", compare: "Compare" };
 
 function countView(hash) {
   if (ME?.status !== "approved" || ME.admin) return;

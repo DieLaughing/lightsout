@@ -40,6 +40,8 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   own data (other pages wait for it), later ones refresh behind the scenes. Home's get-the-app/alerts banner fills its
   slot after the page draws (BANNER keeps the last one). Pages fetch in parallel (series: standings + live + events;
   person: their News from the phone's copy of the person). showLoading() paints after 350 ms.
+  Pages few people open load on demand (web/admin.js, web/wrapped.js, compare.js, welcome.js, start.js, dock.js),
+  so a first visit only downloads app.js (~63 KB gzipped; at the speed check's 1600 kbps every 2 KB is ~10 ms).
 - Navigation (menu bar, from Shots on Goal; index.html #top + #menu, web/app.js startBar/openMenu/brandLine/menuLines):
   one floating .navpill, at the bottom on phones by default (localStorage `navAt` = top|bottom, Settings > Display; an
   inline script in index.html sets html[data-nav] before the first paint), always on top at >= 900 px where the four
@@ -268,7 +270,7 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   so a corrected result corrects the table. Field (25 per class) = this year's overall order and stage top threes,
   then last year's top ten and stage top threes. Tests: tests/test_dakar.py with credited fixtures of the 2026/2027
   articles.
-- Season Wrapped (#/wrapped, GET /api/wrapped, lightsout/wrapped.py; issue #2): each person's year: race Pick'em (races,
+- Season Wrapped (#/wrapped, GET /api/wrapped, lightsout/wrapped.py, page in web/wrapped.js loaded on demand; issue #2): each person's year: race Pick'em (races,
   points, duels and locks W-L, exact podium calls, best call = an exact podium spot (P1 first), best race, place per series
   among friends), the Reaction test (best start, place, tries), follows, and champions (P1 of each saved table for the year;
   `done` = season_story says no races left after 3+ rounds, else "leading") for the series their followed drivers race in
