@@ -408,15 +408,15 @@ function brandLine() {
 }
 // The menu's lines that say what's waiting, read from the phone's own copies (prefetch() keeps them under ~90 s old),
 // so opening the menu never makes a request. No copy yet: the plain description stays.
-const MENU_INFO = { react: "Mini game: beat the five red lights", home: "Every race weekend, in your time", wire: "News and what happened on track", standings: "Drivers, teams and the last race",
+const MENU_INFO = { react: "Mini game: beat the five red lights", home: "Every race weekend, in your time", wire: "Stories about who you follow, and race events", standings: "Drivers, teams and the last race",
   series: "Every championship, on or off", settings: "Drivers you follow, alerts, calendar" };
 function menuLines() {
   const set = (id, text) => { const el = document.getElementById(`info-${id}`); if (el && el.textContent !== (text || MENU_INFO[id])) el.textContent = text || MENU_INFO[id]; };
   const h = headline();
   set("home", h ? `${h.live ? "On now" : "Next"}: ${BY_ID[h.s.series]?.short || ""} ${h.s.event_name} · ${h.live ? h.s.name : untilText(h.s.start_utc)}` : "");
-  const seen = local("wireSeen", ""), items = GET_CACHE.get(wirePath({ kind: "", series: "", driver: "", team: "", mine: false, ...local("wire", {}) }))?.data || [];
-  const fresh = seen ? items.filter(i => i.time > seen).length : 0;
-  set("wire", fresh ? `${fresh} new since ${new Date(seen).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}` : "");
+  const seen = local("wireSeen", ""), items = GET_CACHE.get(newsPath())?.data || [];
+  const fresh = seen ? items.filter(i => i.time > seen) : [], mine = fresh.filter(isMine).length;
+  set("wire", mine ? `${mine} new about who you follow` : fresh.length ? `${fresh.length} new ${fresh.length === 1 ? "story" : "stories"}` : "");
   const c = (GET_CACHE.get("/api/cards")?.data || []).find(x => x.pos && x.kind !== "team");
   set("standings", c ? `${c.name}: P${c.pos} in ${BY_ID[c.series]?.short || c.series}` : "");
   set("series", SERIES.length ? `${enabledSeries().length} of ${SERIES.length} switched on` : "");
@@ -560,10 +560,14 @@ window.addEventListener("scroll", () => {
 // ---- Following: one hero card per championship each followed name is in ------------------------------------
 // Big points, position, wins (where the series publishes them) and season form, coloured by team (colors.yaml).
 // Names with no championship row (pick-your-events rallies, one-off entries) get a slim card with what's next.
-function heroCards(cards) {
+// Following: a big card per follow while there are one or two (the eye-catcher), compact rows from three on, so a
+// long follow list doesn't push the schedule down by screens. "Next" is left off when it's the weekend card's race.
+const ROWS_FROM = 3;
+function heroCards(cards, heroEvent) {
   const hidden = dismissed();
   const byName = new Map();
   for (const c of cards || []) byName.set(c.name, [...(byName.get(c.name) || []), c]);
+  const rows = (cards || []).length + FOLLOW_STATUS.filter(f => !(cards || []).some(c => c.name === f.name)).length >= ROWS_FROM;
   const items = FOLLOW_STATUS.flatMap(f => {
     const news = f.new.filter(n => !hidden.has(newKey(f.name, n))).map(n => `<div class="news">NEW · ${n.kind === "entry"
       ? `Entered ${esc(n.event_name)}` : `Joined the ${esc(BY_ID[n.series]?.name || n.series)} grid`}
@@ -571,12 +575,23 @@ function heroCards(cards) {
     const pend = f.pending?.[0];
     // A follow can race in several series (a team name, a driver's GT side gig): say which one "Next" is.
     const nextIn = sid => f.next && f.next.series !== sid ? `${chip(f.next.series)} ` : "";
-    const next = sid => f.next ? `Next: ${nextIn(sid)}<b>${esc(f.next.event_name)}</b> · ${esc(f.next.name)} · ${esc(dayLabel(localDay(f.next)))}`
+    const onHero = f.next && heroEvent && f.next.series === heroEvent.series && f.next.event_key === heroEvent.event_key;
+    const next = sid => onHero ? "" : f.next ? `Next: ${nextIn(sid)}<b>${esc(f.next.event_name)}</b> · ${esc(f.next.name)} · ${esc(dayLabel(localDay(f.next)))}`
       : pend ? `Registered for ${esc(BY_ID[pend.series]?.short)} · next rally ${esc(pend.event_name)}, ${esc(dayLabel(pend.day))} (entry list not out yet)`
       : f.found.length ? "Nothing scheduled yet" : "Not on any current grid or published entry list. Still watching every series.";
     const href = `#/driver/${encodeURIComponent(f.name)}`;
     const mine = byName.get(f.name) || [];
-    const foot = (first, sid) => `<div class="hero-foot">${first ? news : ""}<div class="hero-next">${next(sid)}</div></div>`;
+    const foot = (first, sid) => {
+      const n = next(sid), nw = first ? news : "";
+      return n || nw ? `<div class="hero-foot">${nw}${n ? `<div class="hero-next">${n}</div>` : ""}</div>` : "";
+    };
+    if (rows) {
+      return (mine.length ? mine : [null]).map((c, i) => `<div class="frow" data-href="${href}" style="--tc:${esc(c?.color || BY_ID[f.series[0]]?.color || "var(--muted)")}">
+        ${c ? `<span class="hero-bg frow-bg" aria-hidden="true">${esc((c.row || c.name).trim().split(/\s+/).pop().toLowerCase())}</span>` : ""}
+        <div class="frow-main"><div class="frow-top">${chip(c?.series || f.series[0])}<a class="who-link" href="${href}"><b>${esc(c?.row || c?.name || f.name)}</b> ›</a>${c?.team ? `<span class="hero-team">${esc(c.team)}</span>` : ""}</div>
+          ${c ? `<div class="frow-stats"><b>P${c.pos}</b>${c.kind === "class" ? " in class" : c.kind === "team" ? " teams" : ""} · ${pts(c.points)} pts${c.wins != null ? ` · ${c.wins} ${c.wins === 1 ? "win" : "wins"}` : ""}${c.behind != null ? ` · −${pts(c.behind)} to the leader` : c.pos === 1 ? " · leading" : ""}</div>` : ""}
+          ${foot(i === 0, c?.series || f.series[0])}</div>${c ? formBars(c.form?.slice(-10)) : ""}</div>`);
+    }
     if (!mine.length) {
       return [`<div class="hero slim" data-href="${href}" style="--tc:${esc(BY_ID[f.series[0]]?.color || "var(--muted)")}">
         <div class="hero-top">${f.series.map(chip).join(" ")}</div>
@@ -593,6 +608,7 @@ function heroCards(cards) {
         ${formBars(c.form)}${foot(i === 0, c.series)}</div>`;
     });
   });
+  if (rows) return `<div class="frows">${items.join("")}</div>`;
   // Two columns with a mouse: an odd count makes your first follow a full-width card, so no row is left half empty.
   return `<div class="heroes${items.length % 2 ? " odd" : ""}">${items.join("")}</div>`;
 }
@@ -621,8 +637,18 @@ function formBars(form) {
 // session that counts (qualifying, sprint, race, rally day; practice only when nothing else is timed). Painted in your
 // driver's team colour when you follow someone in that series, with a live countdown, your driver's standing and the
 // whole weekend as a timeline: done, on now, next (with where to watch), later.
+// With nothing followed in the list, the earliest session's race meeting leads with its biggest series (SERIES order):
+// F1 at Abu Dhabi, not F2's qualifying the day before.
+const seriesRank = id => { const i = SERIES.findIndex(x => x.id === id); return i < 0 ? 999 : i; };
 function weekendPick(sessions, followed) {
-  const now = Date.now(), first = xs => xs.find(x => followed.has(x.series)) || xs[0];
+  const now = Date.now();
+  const first = xs => {
+    const mine = xs.find(x => followed.has(x.series));
+    if (mine || !xs.length) return mine || null;
+    const a = xs[0], at = Date.parse(a.start_utc || `${a.day}T12:00Z`);
+    const meeting = xs.filter(x => a.place?.slug && x.place?.slug === a.place.slug && Math.abs(Date.parse(x.start_utc || `${x.day}T12:00Z`) - at) < 4 * 864e5);
+    return meeting.reduce((best, x) => seriesRank(x.series) < seriesRank(best.series) ? x : best, a);
+  };
   const live = sessions.filter(isLive);
   if (live.length) return first(live);
   const timed = sessions.filter(s => s.start_utc && Date.parse(s.start_utc) > now);
@@ -665,6 +691,28 @@ function weekendHero(sessions, followed, cards, feeds, today) {
     <div class="wk-foot">${feed ? `<a class="btn wk-timing" href="#/live/${esc(s.series)}">Live timing →</a>` : ""}<button class="link wk-react" type="button" data-react>Mini game: reaction test ›</button></div>
   </section>`;
 }
+// ---- Top stories: Home's few headlines from the last two days ---------------------------------------------------
+// From the News feed of the switched-on series (each story once; other outlets under `also`): stories about who you
+// follow first, then your followed series, then stories several outlets ran, newer before older. Four at most; the
+// rest are a tap away on News.
+const TOP_HOURS = 48, TOP_MAX = 4;
+function topStories(items, followed) {
+  const now = Date.now();
+  const picked = (items || []).filter(i => i.type === "news" && now - Date.parse(i.time) < TOP_HOURS * 3600e3).map(i => {
+    const hours = (now - Date.parse(i.time)) / 3600e3;
+    return [(isMine(i) ? 4 : 0) + (i.series.some(x => followed.has(x)) ? 1.5 : 0) + Math.min(3, i.also?.length || 0) - hours / 12, i];
+  }).sort((a, b) => b[0] - a[0]).slice(0, TOP_MAX).map(([, i]) => i);
+  if (!picked.length) return "";
+  const about = i => [...i.drivers, ...i.teams].find(n => isMine({ drivers: [n], teams: [] }));
+  return `<div class="h2row"><h2>Top stories</h2><a class="h2-more" href="#/wire">All news ›</a></div>
+    <div class="tss">${picked.map(i => {
+      const who = about(i), n = i.also?.length || 0;
+      return `<a class="ts${who ? " followed" : ""}" href="${esc(i.url)}" target="_blank" rel="noopener">
+        <span class="ts-meta">${(i.series || []).filter(id => BY_ID[id]).slice(0, 2).map(chip).join(" ")}<span>${esc(i.source)}${n ? ` +${n}` : ""} · ${esc(ago(i.time))}</span></span>
+        <span class="ts-title">${esc(i.title)}</span>${who ? `<span class="ts-about">About ${esc(who)}</span>` : ""}</a>`;
+    }).join("")}</div>`;
+}
+
 // ---- Winter in the paddock: Home between seasons -------------------------------------------------------------
 // /api/paddock (lightsout/paddock.py) lists the switched-on series that are between seasons. Home gives a card to the
 // ones you follow (with no follows found: the first three); every listed series steps out of the weekend card and the
@@ -672,7 +720,8 @@ function weekendHero(sessions, followed, cards, feeds, today) {
 const paddockPath = () => `/api/paddock?series=${enabledSeries().join(",")}`;
 function winterCards(list) {
   const followed = followedSeries();
-  return followed.size ? list.filter(w => followed.has(w.series)) : list.slice(0, 3);
+  // Nothing followed: three series with something to count down to (a card that only says "calendar isn't out" is empty).
+  return followed.size ? list.filter(w => followed.has(w.series)) : [...list.filter(w => w.next), ...list.filter(w => !w.next)].slice(0, 3);
 }
 const winterIds = (list = GET_CACHE.get(paddockPath())?.data || []) => new Set(list.map(w => w.series));
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T12:00Z`) - Date.parse(`${a}T12:00Z`)) / 864e5);
@@ -686,10 +735,14 @@ function paddockCard(w, today) {
   const count = n ? `<div class="pk-count"><b>${days}</b><small>${days === 1 ? "day" : "days"}</small></div>
     <div class="pk-to">to <a class="ev-link" href="#/event/${esc(w.series)}/${encodeURIComponent(n.event_key)}">${esc(n.event)}</a>${n.place ? ` · ${esc(n.place)}` : ""} · ${esc(dayLabel(nday))}</div>`
     : `<div class="pk-to muted">The ${esc(w.season + 1)} calendar isn't out yet.</div>`;
-  const tests = w.tests.length ? `<ul class="pk-tests">${w.tests.map(x => {
+  // The next two testing dates; the rest fold away, so one series' long test calendar doesn't set every card's height.
+  const testLi = x => {
     const on = x.start <= today && today <= x.end;
     return `<li${on ? ' class="on"' : ""}><span>${esc(spanLabel(x.start, x.end))}</span> ${esc(x.name)}${x.place ? ` · ${esc(x.place)}` : ""}${on ? ' <span class="live">ON NOW</span>' : ""}</li>`;
-  }).join("")}</ul>` : "";
+  };
+  const more = w.tests.slice(2);
+  const tests = w.tests.length ? `<ul class="pk-tests">${w.tests.slice(0, 2).map(testLi).join("")}</ul>${more.length
+    ? `<details class="pk-tmore"><summary>${more.length} more ${more.length === 1 ? "date" : "dates"}</summary><ul class="pk-tests">${more.map(testLi).join("")}</ul></details>` : ""}` : "";
   const move = m => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a> <span class="small muted">${esc(m.source || "")} · ${esc(ago(m.time))}</span></li>`;
   // Folded by default (Home stays short): the count says whether there's anything to read.
   const moves = w.moves.length ? `<details class="pk-more"><summary>Silly season · ${w.moves.length} ${w.moves.length === 1 ? "move" : "moves"} in the news</summary>
@@ -818,6 +871,9 @@ async function homeView() {
   const sessionsP = fast(`/api/sessions?series=${ids.join(",")}`);
   const dakarP = sessionsP.then(list => list.some(s => s.series === "w2rc" && /dakar/i.test(s.event_name) && s.day && daysBetween(day0, s.day) <= 1)
     ? fast("/api/dakar").catch(() => null) : null).catch(() => null);
+  // Top stories never hold Home up: drawn from the phone's copy, or asked for once Home is on screen (a first visit
+  // then gets them a moment later, without the news list competing with Home's own data).
+  const storiesCopy = GET_CACHE.get(newsPath())?.data;
   const [sessions, allFeeds, cards, paddock, dakarNow] = await Promise.all([sessionsP, fast("/api/live", LIVE_COPY).catch(() => []),
     follows().length ? fast("/api/cards").catch(() => []) : [], fast(paddockPath()).catch(() => []), dakarP, first]);
   const followed = followedSeries();
@@ -845,7 +901,8 @@ async function homeView() {
   }
 
   if (winter.length) html += `<h2>Winter in the paddock</h2><div class="pks">${winter.map(w => paddockCard(w, today)).join("")}</div>`;
-  if (follows().length) html += `<h2>Following</h2>${heroCards(cards)}`;
+  if (follows().length) html += `<h2>Following</h2>${heroCards(cards, heroEvent)}`;
+  html += `<div id="ts-slot">${storiesCopy ? topStories(storiesCopy, followed) : ""}</div>`;
 
   const upcoming = sessions.filter(s => !isLive(s) && shows(s) && (s.start_utc ? Date.parse(s.end_utc) > Date.now() : (s.end_day || s.day) >= today));
   if (upcoming.length) html += filterBar(upcoming);
@@ -860,9 +917,10 @@ async function homeView() {
     BANNER = b;
     if (slot) slot.innerHTML = bannerHtml(b);
   });
+  if (!storiesCopy) fast(newsPath()).catch(() => []).then(list => { const slot = view.querySelector("#ts-slot"); if (slot && !slot.childElementCount) slot.innerHTML = topStories(list, followed); });
   const on = listen();
   view.addEventListener("click", e => {
-    const t = e.target, dismiss = t.closest("[data-dismiss]"), card = t.closest(".hero[data-href]");
+    const t = e.target, dismiss = t.closest("[data-dismiss]"), card = t.closest(".hero[data-href], .frow[data-href]");
     if (t.closest("#hidebanner")) {
       try { localStorage.setItem("getappHidden", "true"); } catch { /* fine */ }
       BANNER = "";
@@ -2069,6 +2127,14 @@ function rallyLive(id, d, mine) {
 // ---- the Wire: news + race events ------------------------------------------------------
 let NAMES = null;
 const loadNames = async () => (NAMES ||= await api("/api/names").catch(() => ({ drivers: [], teams: [] })));
+// The page's choices, kept per device: Stories (news, the default) or Race events; For you, every switched-on series,
+// or one; a driver or team found by name.
+const wireState = () => {
+  const st = { kind: "news", series: "", driver: "", team: "", mine: false, ...local("wire", {}) };
+  if (st.kind !== "events") st.kind = "news";   // "All" (news and events mixed) is gone
+  if (!follows().length) st.mine = false;      // For you with nobody followed: no chip to show it, so every series
+  return st;
+};
 const wirePath = st => {
   const qs = new URLSearchParams();
   if (st.kind) qs.set("kind", st.kind);
@@ -2078,6 +2144,8 @@ const wirePath = st => {
   if (st.mine) qs.set("mine", "1");
   return `/api/wire?${qs}`;
 };
+// Every story in the switched-on series: Home's Top stories, the menu's News line, the News page's default view.
+const newsPath = () => wirePath({ kind: "news" });
 
 const EVENT_LABEL = { caution: "Caution", red_flag: "Red flag", incident: "Incident", investigation: "Investigation",
   penalty: "Penalty", retired: "Out", lead: "Lead", stage: "Stage", result: "Result", start: "Start", restart: "Restart",
@@ -2090,8 +2158,14 @@ const nameLinks = i => [...i.drivers.map(n => `<a class="tag" href="#/driver/${e
 
 function isMine(i) {
   const f = follows().map(x => normalise(x.name));
-  return [...i.drivers, ...i.teams].some(n => { const k = normalise(n); return f.some(x => x === k || (x.length >= 4 && (k.includes(x) || x.includes(k)))); });
+  // Same rule as alerts.matches: a tag inside a longer follow counts only when it's most of it ("Mercedes" isn't
+  // "Mercedes-AMG Team Verstappen Racing").
+  return [...i.drivers, ...i.teams].some(n => { const k = normalise(n); return f.some(x => x === k || (x.length >= 4 && (k.includes(x) || (x.includes(k) && k.length >= 0.6 * x.length)))); });
 }
+
+// Other outlets with the same story (the server folds them in: lightsout/news.py cluster).
+const alsoLine = i => i.also?.length ? `<div class="walso">Also in ${i.also.map(a =>
+  `<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.title)}">${esc(a.source)}</a>`).join(", ")}</div>` : "";
 
 function wireItem(i) {
   const chips = (i.series || []).filter(id => BY_ID[id]).map(chip).join(" ");
@@ -2099,7 +2173,7 @@ function wireItem(i) {
   if (i.type === "news") {
     return `<div class="witem${mine}"><div class="wmeta">${chips}<b>${esc(i.source)}</b><span>${esc(ago(i.time))}</span></div>
       <a class="wtitle" href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>
-      ${i.text ? `<div class="wtext">${esc(i.text)}</div>` : ""}<div class="wtags">${nameLinks(i)}</div></div>`;
+      ${i.text ? `<div class="wtext">${esc(i.text)}</div>` : ""}${alsoLine(i)}<div class="wtags">${nameLinks(i)}</div></div>`;
   }
   return `<div class="witem${mine}"><div class="wmeta">${chips}<span class="pill ${EVENT_CLASS[i.kind] || ""}">${esc(EVENT_LABEL[i.kind] || i.kind)}</span>
       <span>${esc(i.session || "")}</span><span>${esc(ago(i.time))}</span></div>
@@ -2107,43 +2181,55 @@ function wireItem(i) {
     <div class="wtags">${nameLinks(i)}${i.event_key ? `<a class="tag story" href="#/story/${esc(i.series[0])}/${encodeURIComponent(i.event_key)}">Race story →</a>` : ""}</div></div>`;
 }
 
+// News (#/wire; it was the Race Wire): Stories or Race events, then For you / every switched-on series / one series.
+// Finding a driver or team by name is folded away until it's wanted.
 async function wireView() {
   setNav("wire");
-  const st = { kind: "", series: "", driver: "", team: "", mine: false, ...local("wire", {}) };
+  const st = wireState();
   const save = next => { try { localStorage.setItem("wire", JSON.stringify(next)); } catch { /* fine */ } wireView(); };
   const [items, dir] = await Promise.all([fast(wirePath(st)), loadNames()]);
   const newest = items.reduce((m, i) => i.time > m ? i.time : m, "");
   if (newest && newest > local("wireSeen", "")) { try { localStorage.setItem("wireSeen", JSON.stringify(newest)); } catch { /* fine */ } }
   const shown = st.series ? [st.series] : enabledSeries();
   const inScope = x => x.series.some(id => shown.includes(id));
-  paint(`<h1>Wire</h1>
-    <div class="tabs" data-swaps>${[["", "All"], ["news", "News"], ["events", "Race events"]].map(([k, l]) =>
+  const scope = st.mine ? "mine" : st.series;
+  // Series with stories, busiest first (counted from the every-series feed when the phone has it); the picked one stays.
+  const all = st.kind === "news" ? GET_CACHE.get(newsPath())?.data : null, count = {};
+  for (const i of all || []) for (const id of i.series) count[id] = (count[id] || 0) + 1;
+  const ids = all ? enabledSeries().filter(id => count[id] || id === st.series).sort((a, b) => (count[b] || 0) - (count[a] || 0)) : enabledSeries();
+  const scopes = [...(follows().length ? [["mine", "For you"]] : []), ["", "All my series"], ...ids.map(id => [id, BY_ID[id].short])];
+  const finding = st.driver || st.team;
+  const empty = st.mine ? "Nothing about the drivers and teams you follow in the last 30 days." : "Nothing matches.";
+  paint(`<h1>News</h1>
+    <div class="tabs" data-swaps>${[["news", "Stories"], ["events", "Race events"]].map(([k, l]) =>
       `<a href="javascript:void 0" data-kind="${k}" class="${st.kind === k ? "active" : ""}">${l}</a>`).join("")}</div>
-    <div class="chips" data-swaps><button class="chip-btn${st.series ? "" : " active"}" data-series="">My series</button>${enabledSeries().map(id =>
-      `<button class="chip-btn${st.series === id ? " active" : ""}" data-series="${id}">${esc(BY_ID[id].short)}</button>`).join("")}</div>
-    <div class="filters">
-      <input list="dl-drivers" id="f-driver" placeholder="Driver" value="${esc(st.driver)}">
-      <input list="dl-teams" id="f-team" placeholder="Team" value="${esc(st.team)}">
-      <label class="small"><input type="checkbox" id="f-mine" ${st.mine ? "checked" : ""}> Only who I follow</label>
-      ${st.driver || st.team ? `<button class="link" id="f-clear">Clear</button>` : ""}
-    </div>
+    <div class="chips wscroll" data-swaps>${scopes.map(([k, l]) =>
+      `<button class="chip-btn${scope === k ? " active" : ""}" data-scope="${k}">${esc(l)}</button>`).join("")}</div>
+    <details class="wfind"${finding ? " open" : ""}><summary>${finding ? `Showing ${esc([st.driver, st.team].filter(Boolean).join(" · "))}` : "Find a driver or team"}</summary>
+      <div class="filters">
+        <input list="dl-drivers" id="f-driver" placeholder="Driver" value="${esc(st.driver)}">
+        <input list="dl-teams" id="f-team" placeholder="Team" value="${esc(st.team)}">
+        ${finding ? `<button class="link" id="f-clear">Clear</button>` : ""}
+      </div></details>
     <datalist id="dl-drivers">${dir.drivers.filter(inScope).map(d => `<option value="${esc(d.name)}">`).join("")}</datalist>
     <datalist id="dl-teams">${dir.teams.filter(inScope).map(t => `<option value="${esc(t.name)}">`).join("")}</datalist>
-    <div class="swap">${items.length ? `<div class="card">${items.map(wireItem).join("")}</div>`
-      : `<div class="empty">Nothing matches.${st.mine ? " Try turning off \"Only who I follow\"." : ""}</div>`}</div>
-    <p class="small muted">News from Motorsport.com, Autosport, RACER, The Race, DirtFish and the series' own sites. Race events come from each series' live timing.</p>`);
+    <div class="swap">${items.length ? `<div class="card">${items.map(wireItem).join("")}</div>` : `<div class="empty">${empty}</div>`}</div>
+    <p class="small muted">Stories from Motorsport.com, Autosport, RACER, The Race, DirtFish and the series' own sites; the same story from
+      several outlets shows once. Race events come from each series' live timing.</p>`);
   const on = listen();
   view.querySelectorAll("[data-kind]").forEach(b => b.addEventListener("click", () => save({ ...st, kind: b.dataset.kind }), on));
-  view.querySelectorAll("[data-series]").forEach(b => b.addEventListener("click", () => save({ ...st, series: b.dataset.series }), on));
+  view.querySelectorAll("[data-scope]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.scope;
+    save({ ...st, mine: k === "mine", series: k === "mine" ? "" : k });
+  }, on));
   view.querySelector("#f-driver").addEventListener("change", e => save({ ...st, driver: e.target.value.trim() }), on);
   view.querySelector("#f-team").addEventListener("change", e => save({ ...st, team: e.target.value.trim() }), on);
-  view.querySelector("#f-mine").addEventListener("change", e => save({ ...st, mine: e.target.checked }), on);
   view.querySelector("#f-clear")?.addEventListener("click", () => save({ ...st, driver: "", team: "" }), on);
 }
 
 // ---- driver and team pages ------------------------------------------------------------------
 async function personView(type, name) {
-  setNav("wire");
+  setNav("");   // a driver or team page belongs to no tab
   if (!QUIET_ROUTE) showLoading(`Loading ${esc(name)}…`);
   // Wire items are tagged with the grid's spelling; a follow may be typed differently or be a team.
   const personPath = `/api/person/${encodeURIComponent(name)}`;
@@ -2709,10 +2795,10 @@ async function compareView(a, b) {
 
 // ---- page transitions ------------------------------------------------------------------------
 // "Slapshot": the old page goes at once and the new one flies in from the side already at speed, overshoots and
-// snaps back. Upcoming -> Wire -> Standings -> Series in tab order; deeper pages from the right, back from the left.
+// snaps back. Upcoming -> Pick'em -> Standings -> Series -> News in tab order; deeper pages from the right, back from the left.
 // Plays once the new page's content is on screen; never for quiet redraws or the same page re-shown; off with
 // Settings > Display or the phone's Reduce Motion. Whole-pixel moves only, so text doesn't shift when it stops.
-const NAV_ORDER = { "": 0, wire: 1, picks: 2, standings: 3, series: 4, search: 5, settings: 5, new: 6, app: 6, report: 6, admin: 6 };
+const NAV_ORDER = { "": 0, picks: 1, standings: 2, series: 3, wire: 4, search: 5, settings: 5, new: 6, app: 6, report: 6, admin: 6 };
 const DEEP = new Set(["event", "driver", "team", "story", "live", "compare"]);
 let QUIET_ROUTE = false, lastHash = null, lastPage = null, pendingShot = 0;
 const motionOn = () => SETTINGS?.animations !== false && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2753,7 +2839,7 @@ async function prefetch() {
   if (ME?.status !== "approved" || !SERIES.length) return;
   const ids = enabledSeries();
   const sid = store.get("standingsSeries") || SERIES.find(x => x.has_standings && ids.includes(x.id))?.id;
-  const paths = [`/api/sessions?series=${ids.join(",")}`, wirePath({ kind: "", series: "", driver: "", team: "", mine: false, ...local("wire", {}) }),
+  const paths = [`/api/sessions?series=${ids.join(",")}`, newsPath(), wirePath(wireState()),
     ...(sid ? [`/api/series/${sid}/standings`] : []), ...(follows().length ? ["/api/cards"] : []), paddockPath(), "/api/entries"];
   for (const path of paths) {
     if (document.hidden) return;
@@ -2772,7 +2858,7 @@ const VIEW_DEEP = [[/^\/series\/[\w-]+(?:\/\w+)?$/, "series/:id"], [/^\/live\/[\
   [/^\/driver\/.+$/, "driver/:name"], [/^\/team\/.+$/, "team/:name"], [/^\/story\/[\w-]+\/.+$/, "story/:id"],
   [/^\/event\/[\w-]+\/.+$/, "event/:id"], [/^\/track\/[\w-]+$/, "track/:id"],
   [/^\/standings\/[\w-]+(?:\/\w+)?$/, "standings/:series"], [/^\/picks\/[\w-]+(?:\/.+)?$/, "picks/:sub"], [/^\/compare\/.+$/, "compare"]];
-const VIEW_NAME = { home: "Home", wire: "Race Wire", new: "What's new", app: "Get the app", series: "Series list",
+const VIEW_NAME = { home: "Home", wire: "News", new: "What's new", app: "Get the app", series: "Series list",
   settings: "Settings", standings: "Standings", picks: "Pick'em", report: "Report a problem", "series/:id": "A series' page",
   "live/:series": "Live timing", "driver/:name": "Driver page", "team/:name": "Team page", "story/:id": "Race story",
   "event/:id": "Event page", "track/:id": "Track page", "standings/:series": "Standings, a series",

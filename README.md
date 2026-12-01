@@ -25,8 +25,8 @@ It installs on a phone like an app (no app store), sends alerts, and you host it
 - **Live timing** for F1, F2, F3, F1 Academy, WRC, NASCAR and IndyCar, connected only while a session is on.
 - **Race events:** penalties, safety cars, cautions with their cause, retirements and lead changes as they happen,
   plus a lap-by-lap **Race story** afterwards.
-- **Race Wire:** racing news (Motorsport.com, Autosport, RACER, The Race, DirtFish and more) plus the big race
-  moments, filterable by series, team or driver.
+- **News:** racing stories (Motorsport.com, Autosport, RACER, The Race, DirtFish and more), each story once however
+  many outlets ran it, with the few that matter to you as Top stories on Home; plus the big race moments.
 - **Alerts** (web push): race starts, cautions, your drivers' incidents and results, news about them.
 - **Calendar feed:** subscribe once in Google/Apple/Outlook calendar and it stays updated.
 - **Ticket links**, a **What's new** page, an offline page when the server is down, and an approval list so only

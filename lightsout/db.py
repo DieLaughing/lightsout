@@ -375,11 +375,13 @@ class Store:
         fresh = []
         with self.lock, self.conn:
             for n in items:
+                tags = (json.dumps(n["series"]), json.dumps(n["drivers"]), json.dumps(n["teams"]))
                 cur = self.conn.execute("INSERT OR IGNORE INTO news VALUES (?,?,?,?,?,?,?,?,?)",
-                                        (n["id"], n["time"], n["title"], n.get("text"), n["url"], n.get("source"),
-                                         json.dumps(n["series"]), json.dumps(n["drivers"]), json.dumps(n["teams"])))
+                                        (n["id"], n["time"], n["title"], n.get("text"), n["url"], n.get("source"), *tags))
                 if cur.rowcount:
                     fresh.append(n)
+                else:   # still in its feed: keep its tags current (better tagging, grids that changed)
+                    self.conn.execute("UPDATE news SET series=?, drivers=?, teams=? WHERE id=?", (*tags, n["id"]))
             self.conn.execute("DELETE FROM news WHERE time < ?", (_iso(datetime.now(timezone.utc) - timedelta(days=30)),))
         return fresh
 

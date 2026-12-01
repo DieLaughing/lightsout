@@ -1,7 +1,7 @@
 # Lights Out: how it works
 
 Self-hosted racing schedule app: every series in one place, follows that find drivers wherever they race, live timing,
-a Race Wire, alerts, a calendar feed and US where-to-watch. These notes explain how every part works, where data comes from and the quirks of each source.
+News (stories + race events), alerts, a calendar feed and US where-to-watch. These notes explain how every part works, where data comes from and the quirks of each source.
 
 Operating rules shared with the sibling app (standards, speed budget, shared parts, ideas): docs/operating.md.
 How the app moves (what animates, what must hold still, timings, rules for new UI): docs/motion.md, checked by
@@ -35,18 +35,18 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   checkpoints on its own connection (Store.checkpoint) with automatic checkpoints off, so no request waits on one.
 - Phone: api() keeps GET_CACHE; fast(path) waits up to FRESH_WAIT (150 ms) for fresh data, else draws the phone's copy
   and redraws once quietly (route(true): no animation) if it differs. prefetch() after startup and every 90 s (home
-  sessions, default Wire, standings, entries, names). Startup loads settings, What's new and the series list at once;
+  sessions, News for the switched-on series and the News page's own view, standings, entries, names). Startup loads settings, What's new and the series list at once;
   /api/me goes out with series/config/What's new; the first follow-status load (FOLLOW_FIRST) is awaited with home's
   own data (other pages wait for it), later ones refresh behind the scenes. Home's get-the-app/alerts banner fills its
   slot after the page draws (BANNER keeps the last one). Pages fetch in parallel (series: standings + live + events;
-  person: the Wire from the phone's copy of the person). showLoading() paints after 350 ms.
+  person: their News from the phone's copy of the person). showLoading() paints after 350 ms.
 - Navigation (menu bar, from Shots on Goal; index.html #top + #menu, web/app.js startBar/openMenu/brandLine/menuLines):
   one floating .navpill, at the bottom on phones by default (localStorage `navAt` = top|bottom, Settings > Display; an
-  inline script in index.html sets html[data-nav] before the first paint), always on top at >= 900 px where the five
-  main pages sit in the pill (.pill-link, underlined when active). Phone pill = Search, the name with brandLine()
+  inline script in index.html sets html[data-nav] before the first paint), always on top at >= 900 px where the four
+  main pages sit in the pill (Upcoming, Pick'em | name | Standings, Series; News is in the menu only, 2026-12) (.pill-link, underlined when active). Phone pill = Search, the name with brandLine()
   (a live session, followed series first, else the next timed session that counts and "in 2h 05m"; redrawn whenever
   /api/sessions lands and every 30 s), and the menu button. The menu (#menu) is full screen: the pages in big capitals,
-  each with a line from the phone's own copies (menuLines: next session, Wire items since `wireSeen`, the first
+  each with a line from the phone's own copies (menuLines: next session, News stories since `wireSeen` (about your follows first), the first
   follow's championship place, series switched on, unseen What's new); it reads upward from a bottom bar; Esc closes;
   view and footer go inert while it's open. The What's new dot sits on the menu button and the menu's Settings line.
   Gate pages add body.gated (just the name). Scrolling down slides the bar off its edge (.tucked), any scroll up
@@ -116,9 +116,43 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   such as Toyota WRT/WRT2). Stray whitespace is collapsed; "Rally1 · X" / "#24 · X" are tidied part by part. NASCAR
   standings rows become "#24 · <grid team> · <make>". F1 seats: f1.current_team() = the team in the latest race
   (a driver who swapped seats lists every team of the season in no promised order).
-- Race Wire = news (lightsout/news.py: Motorsport.com per series, Autosport, RACER, The Race, DirtFish, NLS; every
-  10 min) + important race events. Tagging in lightsout/names.py (grids + data/teams.yaml aliases; surnames only when
-  unique in the series and not an everyday word).
+- News (#/wire; was the Race Wire, taken out of the menu bar 2026-12 after 2 visits in 6 weeks): stories
+  (lightsout/news.py: Motorsport.com per series, Autosport, RACER, The Race, DirtFish, NLS; every 10 min) or race events
+  (tabs Stories / Race events; the old mixed "All" is gone), then For you (mine=1) / All my series / one series (only
+  series with stories, busiest first, one sideways row on phones); "Find a driver or team" is folded. /api/wire runs
+  news.cluster(): the same story from other outlets (3+ shared headline words that aren't driver names and half of the
+  shorter headline's, or the same 2+ drivers and a shared word, within 36 h, never two from one outlet, never two naming
+  different drivers) folds into the
+  first to publish it, the others under `also` ("Also in Autosport, RACER"); ~13% of stories. News alerts go out once a
+  story (news.repeats in Alerts.on_news: a copy of a story already known in the last 36 h, or a later copy in the same
+  batch, doesn't alert). Follow matching (alerts.matches, web isMine): a tag inside a longer follow counts only when
+  it's 60%+ of it ("Mercedes" isn't "Mercedes-AMG Team Verstappen Racing"; "Red Bull Racing" is "Oracle Red Bull Racing"). Stored stories get their
+  tags rewritten while still in their feed (Store.add_news), so tagging fixes reach them.
+  Tagging (lightsout/names.py; grids + data/teams.yaml aliases): full names anywhere; a surname alone only when unique
+  among the candidates, not an everyday word, not inside a team name/alias or car make (names.MAKES: "Arrow McLaren",
+  "Aston Martin", "Andretti" the team) and, in sentence-case text, not followed by another capitalised word ("Mark
+  Hughes"); a surname two people share counts when the story names exactly one of their teams ("Hamilton" + "Ferrari").
+  Grid rows that aren't people (one word, a make: IGTC entry lists put the make in its own column) are skipped
+  (names.is_person, also in gtwce.parse_entry_list). Mixed feeds (RACER, The Race, Motorsport.com GT): a series the
+  headline names (news.NAMED: "IndyCar", "IMSA", "F1"...; else the text) sets the series and narrows surname matches,
+  full names still count from any series; no driver found = the one series its teams point to (Tagger.team_series;
+  makes only as F1 teams), or Cup for "NASCAR".
+- Top stories (Home, web/app.js topStories): up to 4 stories from the last 48 h of /api/wire?kind=news for the
+  switched-on series: about your follows +4, a followed series +1.5, +1 per other outlet (max 3), minus an hour/12.
+  Cards link straight to the article ("About Max Verstappen" when it's a follow); "All news ›" opens News. A side-
+  scroller on phones, a grid with a mouse.
+- Following on Home (web/app.js heroCards): one or two cards = the big team-colour cards; three or more (ROWS_FROM) =
+  compact rows (.frow: the big card's faded surname behind it, chip, name, team, "P2 · 316 pts · 4 wins · −111 to the leader", last 10 rounds of form bars;
+  bars and team hidden under 420 px; two or three columns with a mouse). "Next:" is left off when it's the weekend
+  card's race (it said the same race on every F1 follow). 2026-11-30: 10 of 11 people followed nobody.
+- Weekend card pick with nothing followed: the earliest session's meeting (same place, within 4 days) leads with its
+  highest series in SERIES order (F1 at Abu Dhabi, not F2's qualifying the day before). Winter in the paddock with
+  nothing followed: three series with a date to count down to first; testing shows the next two dates, the rest fold.
+- Home on a wide screen (end of web/style.css; mouse + window >= 1000 px; Home = main:has(> #upcoming), other pages
+  stay 760 px): the column grows with the window to 1240 px; the weekend card puts title/countdown/your driver/reaction
+  test on the left and the timeline on the right (about half the height); Winter in the paddock, Following, Top stories
+  and Upcoming's weekend cards flow into as many columns as fit (Upcoming in date order left to right). Narrower
+  desktop windows: paddock cards in a row share one height (Silly season on the bottom edge), an odd last card spans.
 - Race events: lightsout/live/events.py (EventLog, race control classifier). F1/F2/F3/F1A race control + retirements,
   leads (judged once per lap), pits, result; NASCAR flag history (caution reasons, free pass), lap notes (Race story
   only, except penalties), outs, leads, stages, result; IndyCar flags, DNFs with reason, leads; WRC stage winners,
@@ -127,7 +161,7 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   incidents/penalties/outs/leads, results with your drivers' positions, news; never older than 15 min.
 - Person pages (#/driver/<name>, #/team/<name>): /api/person/<name> = where they race (grid team + car number per
   series, events they're entered in), next qualifying/sprints/races across series (8), this season's cards (same as
-  Home's /api/cards: points, position, wins, form), last race result, then their Wire items.
+  Home's /api/cards: points, position, wins, form), last race result, then their News stories.
 - Driver profiles (lightsout/profiles.py, /api/profile/<name>, table `profile`): built on demand (no driver database),
   never waited on: get() answers from the table with pending=true and builds in the background; the page polls every
   2 s (waitForProfile) and redraws as parts land. Wikipedia (en, Api-User-Agent set): titles tried "<name> (racing
