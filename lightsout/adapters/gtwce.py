@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from ..models import RACE, AdapterResult, Entry, Event, ResultRow, Session, StandingRow, Standings, kind_from_name
 from .base import get_text, slugify, tidy_caps
+from ..names import is_person
 
 BASE = "https://www.gt-world-challenge-europe.com"
 MONTHS = {m: i for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
@@ -181,6 +182,7 @@ def parse_entry_list(page: str) -> list[dict]:
             continue
         drivers = [_person(c) for i, c in enumerate(cells[1:-2], 1)
                    if i != team_col and re.search(r"[^\W\d_]", _text(c)) and _text(c).upper() != "TBA"]  # not "/" or TBA
+        drivers = [d for d in drivers if is_person(d)]   # IGTC's lists carry the make in a column of its own ("Audi")
         out.append({"number": _text(cells[0]), "team": tidy_caps(_text(cells[team_col])), "drivers": drivers,
                     "car": _text(cells[-2]), "class": _text(cells[-1]).title()})
     return out

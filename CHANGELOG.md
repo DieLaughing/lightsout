@@ -7,6 +7,10 @@ This file is generated from `data/changes.yaml` by `tools/changelog.py`; edit th
 
 - **New: Your 2026 Season Wrapped.** Your racing year on one card, made to screenshot: your Pick'em points, duels and locks, your best call, where you finished, your best Reaction test start and the champions of the series you follow. It stays in Settings after the holidays.
 
+## November 30, 2026
+
+- **Improved: Top stories on Home, and a calmer News page.** Home now shows the few stories that matter to you from the last two days: news about the drivers and teams you follow first, then your series, then whatever several outlets are covering. Tap one to read it, or All news for the rest. The Wire is now called News and lives in the menu: each story shows once even when four outlets ran it, the series picker is one row, and stories land in the right series and with the right drivers far more often. On a computer, Home also spreads out to fill a wide window.
+
 ## November 28, 2026
 
 - **New: The Dakar, stage by stage.** The Dakar Rally runs January 9 to 23 this time, from Portugal to Morocco. While it's on, Home shows today's stage and who won yesterday's, and the Dakar's page lists every stage with the top three on bikes and in cars, plus who leads overall. If you have alerts on, you'll get each stage's winners as they're posted. Pick'em gets a Dakar tab: pick the bike and car winner of each stage for a point each. Results come from Wikipedia, so they can be a few hours behind.

@@ -9,6 +9,12 @@
   text: "Your racing year on one card, made to screenshot: your Pick'em points, duels and locks, your best call, where you finished, your best Reaction test start and the champions of the series you follow. It stays in Settings after the holidays."
   link: "#/wrapped"
 
+- date: 2026-11-30
+  kind: improved
+  title: "Top stories on Home, and a calmer News page"
+  text: "Home now shows the few stories that matter to you from the last two days: news about the drivers and teams you follow first, then your series, then whatever several outlets are covering. Tap one to read it, or All news for the rest. The Wire is now called News and lives in the menu: each story shows once even when four outlets ran it, the series picker is one row, and stories land in the right series and with the right drivers far more often. On a computer, Home also spreads out to fill a wide window."
+  link: "#/"
+
 - date: 2026-11-28
   kind: new
   title: "The Dakar, stage by stage"

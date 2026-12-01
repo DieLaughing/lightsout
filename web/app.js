@@ -408,15 +408,15 @@ function brandLine() {
 }
 // The menu's lines that say what's waiting, read from the phone's own copies (prefetch() keeps them under ~90 s old),
 // so opening the menu never makes a request. No copy yet: the plain description stays.
-const MENU_INFO = { react: "Mini game: beat the five red lights", home: "Every race weekend, in your time", wire: "News and what happened on track", standings: "Drivers, teams and the last race",
+const MENU_INFO = { react: "Mini game: beat the five red lights", home: "Every race weekend, in your time", wire: "Stories about who you follow, and race events", standings: "Drivers, teams and the last race",
   series: "Every championship, on or off", settings: "Drivers you follow, alerts, calendar" };
 function menuLines() {
   const set = (id, text) => { const el = document.getElementById(`info-${id}`); if (el && el.textContent !== (text || MENU_INFO[id])) el.textContent = text || MENU_INFO[id]; };
   const h = headline();
   set("home", h ? `${h.live ? "On now" : "Next"}: ${BY_ID[h.s.series]?.short || ""} ${h.s.event_name} · ${h.live ? h.s.name : untilText(h.s.start_utc)}` : "");
-  const seen = local("wireSeen", ""), items = GET_CACHE.get(wirePath({ kind: "", series: "", driver: "", team: "", mine: false, ...local("wire", {}) }))?.data || [];
-  const fresh = seen ? items.filter(i => i.time > seen).length : 0;
-  set("wire", fresh ? `${fresh} new since ${new Date(seen).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}` : "");
+  const seen = local("wireSeen", ""), items = GET_CACHE.get(newsPath())?.data || [];
+  const fresh = seen ? items.filter(i => i.time > seen) : [], mine = fresh.filter(isMine).length;
+  set("wire", mine ? `${mine} new about who you follow` : fresh.length ? `${fresh.length} new ${fresh.length === 1 ? "story" : "stories"}` : "");
   const c = (GET_CACHE.get("/api/cards")?.data || []).find(x => x.pos && x.kind !== "team");
   set("standings", c ? `${c.name}: P${c.pos} in ${BY_ID[c.series]?.short || c.series}` : "");
   set("series", SERIES.length ? `${enabledSeries().length} of ${SERIES.length} switched on` : "");
@@ -665,6 +665,28 @@ function weekendHero(sessions, followed, cards, feeds, today) {
     <div class="wk-foot">${feed ? `<a class="btn wk-timing" href="#/live/${esc(s.series)}">Live timing →</a>` : ""}<button class="link wk-react" type="button" data-react>Mini game: reaction test ›</button></div>
   </section>`;
 }
+// ---- Top stories: Home's few headlines from the last two days ---------------------------------------------------
+// From the News feed of the switched-on series (each story once; other outlets under `also`): stories about who you
+// follow first, then your followed series, then stories several outlets ran, newer before older. Four at most; the
+// rest are a tap away on News.
+const TOP_HOURS = 48, TOP_MAX = 4;
+function topStories(items, followed) {
+  const now = Date.now();
+  const picked = (items || []).filter(i => i.type === "news" && now - Date.parse(i.time) < TOP_HOURS * 3600e3).map(i => {
+    const hours = (now - Date.parse(i.time)) / 3600e3;
+    return [(isMine(i) ? 4 : 0) + (i.series.some(x => followed.has(x)) ? 1.5 : 0) + Math.min(3, i.also?.length || 0) - hours / 12, i];
+  }).sort((a, b) => b[0] - a[0]).slice(0, TOP_MAX).map(([, i]) => i);
+  if (!picked.length) return "";
+  const about = i => [...i.drivers, ...i.teams].find(n => isMine({ drivers: [n], teams: [] }));
+  return `<div class="h2row"><h2>Top stories</h2><a class="h2-more" href="#/wire">All news ›</a></div>
+    <div class="tss">${picked.map(i => {
+      const who = about(i), n = i.also?.length || 0;
+      return `<a class="ts${who ? " followed" : ""}" href="${esc(i.url)}" target="_blank" rel="noopener">
+        <span class="ts-meta">${(i.series || []).filter(id => BY_ID[id]).slice(0, 2).map(chip).join(" ")}<span>${esc(i.source)}${n ? ` +${n}` : ""} · ${esc(ago(i.time))}</span></span>
+        <span class="ts-title">${esc(i.title)}</span>${who ? `<span class="ts-about">About ${esc(who)}</span>` : ""}</a>`;
+    }).join("")}</div>`;
+}
+
 // ---- Winter in the paddock: Home between seasons -------------------------------------------------------------
 // /api/paddock (lightsout/paddock.py) lists the switched-on series that are between seasons. Home gives a card to the
 // ones you follow (with no follows found: the first three); every listed series steps out of the weekend card and the
@@ -818,8 +840,9 @@ async function homeView() {
   const sessionsP = fast(`/api/sessions?series=${ids.join(",")}`);
   const dakarP = sessionsP.then(list => list.some(s => s.series === "w2rc" && /dakar/i.test(s.event_name) && s.day && daysBetween(day0, s.day) <= 1)
     ? fast("/api/dakar").catch(() => null) : null).catch(() => null);
-  const [sessions, allFeeds, cards, paddock, dakarNow] = await Promise.all([sessionsP, fast("/api/live", LIVE_COPY).catch(() => []),
-    follows().length ? fast("/api/cards").catch(() => []) : [], fast(paddockPath()).catch(() => []), dakarP, first]);
+  const [sessions, allFeeds, cards, paddock, dakarNow, stories] = await Promise.all([sessionsP, fast("/api/live", LIVE_COPY).catch(() => []),
+    follows().length ? fast("/api/cards").catch(() => []) : [], fast(paddockPath()).catch(() => []), dakarP,
+    fast(newsPath()).catch(() => []), first]);
   const followed = followedSeries();
   const live = sessions.filter(isLive);
   let html = "";
@@ -846,6 +869,7 @@ async function homeView() {
 
   if (winter.length) html += `<h2>Winter in the paddock</h2><div class="pks">${winter.map(w => paddockCard(w, today)).join("")}</div>`;
   if (follows().length) html += `<h2>Following</h2>${heroCards(cards)}`;
+  html += topStories(stories, followed);
 
   const upcoming = sessions.filter(s => !isLive(s) && shows(s) && (s.start_utc ? Date.parse(s.end_utc) > Date.now() : (s.end_day || s.day) >= today));
   if (upcoming.length) html += filterBar(upcoming);
@@ -2069,6 +2093,13 @@ function rallyLive(id, d, mine) {
 // ---- the Wire: news + race events ------------------------------------------------------
 let NAMES = null;
 const loadNames = async () => (NAMES ||= await api("/api/names").catch(() => ({ drivers: [], teams: [] })));
+// The page's choices, kept per device: Stories (news, the default) or Race events; For you, every switched-on series,
+// or one; a driver or team found by name.
+const wireState = () => {
+  const st = { kind: "news", series: "", driver: "", team: "", mine: false, ...local("wire", {}) };
+  if (st.kind !== "events") st.kind = "news";   // "All" (news and events mixed) is gone
+  return st;
+};
 const wirePath = st => {
   const qs = new URLSearchParams();
   if (st.kind) qs.set("kind", st.kind);
@@ -2078,6 +2109,8 @@ const wirePath = st => {
   if (st.mine) qs.set("mine", "1");
   return `/api/wire?${qs}`;
 };
+// Every story in the switched-on series: Home's Top stories, the menu's News line, the News page's default view.
+const newsPath = () => wirePath({ kind: "news" });
 
 const EVENT_LABEL = { caution: "Caution", red_flag: "Red flag", incident: "Incident", investigation: "Investigation",
   penalty: "Penalty", retired: "Out", lead: "Lead", stage: "Stage", result: "Result", start: "Start", restart: "Restart",
@@ -2093,13 +2126,17 @@ function isMine(i) {
   return [...i.drivers, ...i.teams].some(n => { const k = normalise(n); return f.some(x => x === k || (x.length >= 4 && (k.includes(x) || x.includes(k)))); });
 }
 
+// Other outlets with the same story (the server folds them in: lightsout/news.py cluster).
+const alsoLine = i => i.also?.length ? `<div class="walso">Also in ${i.also.map(a =>
+  `<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.title)}">${esc(a.source)}</a>`).join(", ")}</div>` : "";
+
 function wireItem(i) {
   const chips = (i.series || []).filter(id => BY_ID[id]).map(chip).join(" ");
   const mine = isMine(i) ? " followed" : "";
   if (i.type === "news") {
     return `<div class="witem${mine}"><div class="wmeta">${chips}<b>${esc(i.source)}</b><span>${esc(ago(i.time))}</span></div>
       <a class="wtitle" href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>
-      ${i.text ? `<div class="wtext">${esc(i.text)}</div>` : ""}<div class="wtags">${nameLinks(i)}</div></div>`;
+      ${i.text ? `<div class="wtext">${esc(i.text)}</div>` : ""}${alsoLine(i)}<div class="wtags">${nameLinks(i)}</div></div>`;
   }
   return `<div class="witem${mine}"><div class="wmeta">${chips}<span class="pill ${EVENT_CLASS[i.kind] || ""}">${esc(EVENT_LABEL[i.kind] || i.kind)}</span>
       <span>${esc(i.session || "")}</span><span>${esc(ago(i.time))}</span></div>
@@ -2107,43 +2144,55 @@ function wireItem(i) {
     <div class="wtags">${nameLinks(i)}${i.event_key ? `<a class="tag story" href="#/story/${esc(i.series[0])}/${encodeURIComponent(i.event_key)}">Race story →</a>` : ""}</div></div>`;
 }
 
+// News (#/wire; it was the Race Wire): Stories or Race events, then For you / every switched-on series / one series.
+// Finding a driver or team by name is folded away until it's wanted.
 async function wireView() {
   setNav("wire");
-  const st = { kind: "", series: "", driver: "", team: "", mine: false, ...local("wire", {}) };
+  const st = wireState();
   const save = next => { try { localStorage.setItem("wire", JSON.stringify(next)); } catch { /* fine */ } wireView(); };
   const [items, dir] = await Promise.all([fast(wirePath(st)), loadNames()]);
   const newest = items.reduce((m, i) => i.time > m ? i.time : m, "");
   if (newest && newest > local("wireSeen", "")) { try { localStorage.setItem("wireSeen", JSON.stringify(newest)); } catch { /* fine */ } }
   const shown = st.series ? [st.series] : enabledSeries();
   const inScope = x => x.series.some(id => shown.includes(id));
-  paint(`<h1>Wire</h1>
-    <div class="tabs" data-swaps>${[["", "All"], ["news", "News"], ["events", "Race events"]].map(([k, l]) =>
+  const scope = st.mine ? "mine" : st.series;
+  // Series with stories, busiest first (counted from the every-series feed when the phone has it); the picked one stays.
+  const all = st.kind === "news" ? GET_CACHE.get(newsPath())?.data : null, count = {};
+  for (const i of all || []) for (const id of i.series) count[id] = (count[id] || 0) + 1;
+  const ids = all ? enabledSeries().filter(id => count[id] || id === st.series).sort((a, b) => (count[b] || 0) - (count[a] || 0)) : enabledSeries();
+  const scopes = [...(follows().length ? [["mine", "For you"]] : []), ["", "All my series"], ...ids.map(id => [id, BY_ID[id].short])];
+  const finding = st.driver || st.team;
+  const empty = st.mine ? "Nothing about the drivers and teams you follow in the last 30 days." : "Nothing matches.";
+  paint(`<h1>News</h1>
+    <div class="tabs" data-swaps>${[["news", "Stories"], ["events", "Race events"]].map(([k, l]) =>
       `<a href="javascript:void 0" data-kind="${k}" class="${st.kind === k ? "active" : ""}">${l}</a>`).join("")}</div>
-    <div class="chips" data-swaps><button class="chip-btn${st.series ? "" : " active"}" data-series="">My series</button>${enabledSeries().map(id =>
-      `<button class="chip-btn${st.series === id ? " active" : ""}" data-series="${id}">${esc(BY_ID[id].short)}</button>`).join("")}</div>
-    <div class="filters">
-      <input list="dl-drivers" id="f-driver" placeholder="Driver" value="${esc(st.driver)}">
-      <input list="dl-teams" id="f-team" placeholder="Team" value="${esc(st.team)}">
-      <label class="small"><input type="checkbox" id="f-mine" ${st.mine ? "checked" : ""}> Only who I follow</label>
-      ${st.driver || st.team ? `<button class="link" id="f-clear">Clear</button>` : ""}
-    </div>
+    <div class="chips wscroll" data-swaps>${scopes.map(([k, l]) =>
+      `<button class="chip-btn${scope === k ? " active" : ""}" data-scope="${k}">${esc(l)}</button>`).join("")}</div>
+    <details class="wfind"${finding ? " open" : ""}><summary>${finding ? `Showing ${esc([st.driver, st.team].filter(Boolean).join(" · "))}` : "Find a driver or team"}</summary>
+      <div class="filters">
+        <input list="dl-drivers" id="f-driver" placeholder="Driver" value="${esc(st.driver)}">
+        <input list="dl-teams" id="f-team" placeholder="Team" value="${esc(st.team)}">
+        ${finding ? `<button class="link" id="f-clear">Clear</button>` : ""}
+      </div></details>
     <datalist id="dl-drivers">${dir.drivers.filter(inScope).map(d => `<option value="${esc(d.name)}">`).join("")}</datalist>
     <datalist id="dl-teams">${dir.teams.filter(inScope).map(t => `<option value="${esc(t.name)}">`).join("")}</datalist>
-    <div class="swap">${items.length ? `<div class="card">${items.map(wireItem).join("")}</div>`
-      : `<div class="empty">Nothing matches.${st.mine ? " Try turning off \"Only who I follow\"." : ""}</div>`}</div>
-    <p class="small muted">News from Motorsport.com, Autosport, RACER, The Race, DirtFish and the series' own sites. Race events come from each series' live timing.</p>`);
+    <div class="swap">${items.length ? `<div class="card">${items.map(wireItem).join("")}</div>` : `<div class="empty">${empty}</div>`}</div>
+    <p class="small muted">Stories from Motorsport.com, Autosport, RACER, The Race, DirtFish and the series' own sites; the same story from
+      several outlets shows once. Race events come from each series' live timing.</p>`);
   const on = listen();
   view.querySelectorAll("[data-kind]").forEach(b => b.addEventListener("click", () => save({ ...st, kind: b.dataset.kind }), on));
-  view.querySelectorAll("[data-series]").forEach(b => b.addEventListener("click", () => save({ ...st, series: b.dataset.series }), on));
+  view.querySelectorAll("[data-scope]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.scope;
+    save({ ...st, mine: k === "mine", series: k === "mine" ? "" : k });
+  }, on));
   view.querySelector("#f-driver").addEventListener("change", e => save({ ...st, driver: e.target.value.trim() }), on);
   view.querySelector("#f-team").addEventListener("change", e => save({ ...st, team: e.target.value.trim() }), on);
-  view.querySelector("#f-mine").addEventListener("change", e => save({ ...st, mine: e.target.checked }), on);
   view.querySelector("#f-clear")?.addEventListener("click", () => save({ ...st, driver: "", team: "" }), on);
 }
 
 // ---- driver and team pages ------------------------------------------------------------------
 async function personView(type, name) {
-  setNav("wire");
+  setNav("");   // a driver or team page belongs to no tab
   if (!QUIET_ROUTE) showLoading(`Loading ${esc(name)}…`);
   // Wire items are tagged with the grid's spelling; a follow may be typed differently or be a team.
   const personPath = `/api/person/${encodeURIComponent(name)}`;
@@ -2709,10 +2758,10 @@ async function compareView(a, b) {
 
 // ---- page transitions ------------------------------------------------------------------------
 // "Slapshot": the old page goes at once and the new one flies in from the side already at speed, overshoots and
-// snaps back. Upcoming -> Wire -> Standings -> Series in tab order; deeper pages from the right, back from the left.
+// snaps back. Upcoming -> Pick'em -> Standings -> Series -> News in tab order; deeper pages from the right, back from the left.
 // Plays once the new page's content is on screen; never for quiet redraws or the same page re-shown; off with
 // Settings > Display or the phone's Reduce Motion. Whole-pixel moves only, so text doesn't shift when it stops.
-const NAV_ORDER = { "": 0, wire: 1, picks: 2, standings: 3, series: 4, search: 5, settings: 5, new: 6, app: 6, report: 6, admin: 6 };
+const NAV_ORDER = { "": 0, picks: 1, standings: 2, series: 3, wire: 4, search: 5, settings: 5, new: 6, app: 6, report: 6, admin: 6 };
 const DEEP = new Set(["event", "driver", "team", "story", "live", "compare"]);
 let QUIET_ROUTE = false, lastHash = null, lastPage = null, pendingShot = 0;
 const motionOn = () => SETTINGS?.animations !== false && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2753,7 +2802,7 @@ async function prefetch() {
   if (ME?.status !== "approved" || !SERIES.length) return;
   const ids = enabledSeries();
   const sid = store.get("standingsSeries") || SERIES.find(x => x.has_standings && ids.includes(x.id))?.id;
-  const paths = [`/api/sessions?series=${ids.join(",")}`, wirePath({ kind: "", series: "", driver: "", team: "", mine: false, ...local("wire", {}) }),
+  const paths = [`/api/sessions?series=${ids.join(",")}`, newsPath(), wirePath(wireState()),
     ...(sid ? [`/api/series/${sid}/standings`] : []), ...(follows().length ? ["/api/cards"] : []), paddockPath(), "/api/entries"];
   for (const path of paths) {
     if (document.hidden) return;

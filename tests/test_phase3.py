@@ -46,6 +46,63 @@ def test_mixed_feed_team_follows_the_drivers_series():
     assert drivers == ["Joey Logano"] and teams == ["Team Penske"]  # not Formula E's DS Penske
 
 
+def test_surname_not_read_inside_a_team_make_or_first_name():
+    from lightsout.names import Tagger
+    t = Tagger(ENTRIES + [{"series": "gtwce", "name": "Daan Arrow", "team": "Winward Racing", "number": "48"},
+                          {"series": "wrc", "name": "Armide Mart\u00edn", "team": "Skoda", "number": "40"},
+                          {"series": "truck", "name": "Adam Andretti", "team": "Toyota", "number": "1"},
+                          {"series": "wsbk", "name": "Michael van der Mark", "team": "BMW", "number": "60"},
+                          {"series": "igtc", "name": "Audi", "team": "Team MPC", "number": "2"}])
+    assert t.tag("Penske keeps pace with Arrow McLaren and Andretti")[0] == []
+    assert t.tag("Heart of Racing confirms Aston Martin line-up")[0] == []
+    assert t.tag("Audi signs a new driver")[0] == []                    # a car make in an entry list isn't a person
+    assert t.tag("Mark Hughes: Alan Jones terrified rivals and was perfect for Williams")[0] == []   # a first name
+    assert t.tag("Arrow takes GT pole")[0] == ["Daan Arrow"]             # the surname alone still works
+
+
+def test_shared_surname_settled_by_the_team_named():
+    from lightsout.names import Tagger
+    t = Tagger(ENTRIES + [{"series": "f1", "name": "Lewis Hamilton", "team": "Ferrari", "number": "44"},
+                          {"series": "gtwce", "name": "Damien Hamilton", "team": "Garage 59", "number": "58"}])
+    assert t.tag("As Ferrari tensions simmer, Hamilton doubles down")[0] == ["Lewis Hamilton"]
+    assert t.tag("Hamilton doubles down")[0] == []                       # two Hamiltons, no team: can't tell
+
+
+def test_mixed_feed_follows_the_series_its_headline_names():
+    from lightsout import news
+    from lightsout.names import Tagger
+    t = Tagger(ENTRIES + [{"series": "imsa", "name": "Colton Herta", "team": "Andretti", "number": "98"},
+                          {"series": "gtwce", "name": "Jake Power", "team": "X", "number": "1"}])
+    a = news._item("Team Penske eyes the 2027 IndyCar season", "", "https://x/1", "2026-11-30T10:00:00Z", "RACER", None, None, t)
+    assert a["series"] == ["indycar"]
+    b = news._item("Herta gets another Cadillac F1 practice", "Colton Herta drives FP1 again.", "https://x/2", "2026-11-30T10:00:00Z", "The Race", None, None, t)
+    assert b["series"] == ["f1"] and b["drivers"] == ["Colton Herta"]   # full names count from any series
+    c = news._item("Vasseur says frustration has built up between the Ferrari drivers", "", "https://x/3",
+                   "2026-11-30T10:00:00Z", "RACER", None, None, t)
+    assert c["series"] == ["f1"]                                          # a team only one series has
+    d = news._item("NASCAR's return to the Chase was the right call", "", "https://x/4", "2026-11-30T10:00:00Z", "RACER", None, None, t)
+    assert d["series"] == ["cup"]
+
+
+def test_cluster_folds_the_same_story_from_other_outlets():
+    from lightsout import news
+    n = lambda id, src, title, time, drivers=(): {"id": id, "source": src, "title": title, "time": time, "url": f"https://x/{id}",
+                                                  "series": ["f1"], "drivers": list(drivers), "teams": []}
+    items = [n("a", "Autosport", 'Wolff critical of "all show, no substance" mooted Cadillac TWG sale', "2026-11-30T14:56:30Z"),
+             n("b", "Motorsport.com", '"All show, no substance" - Toto Wolff critical of mooted Cadillac TWG sale', "2026-11-30T14:59:35Z"),
+             n("c", "Motorsport.com", "Marc Marquez to race golden Ducati on MotoGP farewell", "2026-11-30T10:00:00Z", ["Marc Marquez"]),
+             n("d", "The Race", "Marquez to test for Ducati two days after retirement", "2026-11-30T11:00:00Z", ["Marc Marquez"]),
+             n("e", "Autosport", "Racing Bulls keeps Lawson and Lindblad for 2027", "2026-11-29T09:00:00Z", ["Liam Lawson", "Arvid Lindblad"]),
+             n("f", "RACER", "Liam Lawson retained by Racing Bulls alongside Arvid Lindblad", "2026-11-29T10:00:00Z", ["Liam Lawson", "Arvid Lindblad"]),
+             n("g", "Autosport", "Wolff critical of mooted Cadillac TWG sale, again", "2026-11-30T15:30:00Z")]
+    out = news.cluster(items)
+    by = {i["id"]: i for i in out}
+    assert [a["source"] for a in by["a"]["also"]] == ["Motorsport.com"]    # the first to publish leads
+    assert "b" not in by and "c" in by and "d" in by                       # same driver, different story: both stay
+    assert [a["url"] for a in by["e"]["also"]] == ["https://x/f"]
+    assert "g" in by                                                       # an outlet never merges with itself
+
+
 # ---- race control classification -------------------------------------------------------------
 def test_race_control_classification():
     from lightsout.live.events import car_numbers, classify, tidy
@@ -129,7 +186,7 @@ def test_news_parse_tags_and_drops_uncovered_series():
       <item><title>Verstappen wins in Singapore</title><link>https://x.test/a</link>
         <description><![CDATA[<p>Red Bull's driver held off Norris.</p>The post appeared first]]></description>
         <pubDate>Sun, 11 Oct 2026 14:00:00 GMT</pubDate></item>
-      <item><title>MotoGP: Marquez crashes</title><link>https://x.test/b</link><pubDate>Sun, 11 Oct 2026 14:00:00 GMT</pubDate></item>
+      <item><title>Supercars: van Gisbergen's old team wins at Bathurst</title><link>https://x.test/b</link><pubDate>Sun, 11 Oct 2026 14:00:00 GMT</pubDate></item>
     </channel></rss>"""
     items = news.parse(xml, "RACER", None, None, Tagger(ENTRIES))
     assert len(items) == 1  # a mixed feed's story about a series we don't cover is dropped
@@ -177,6 +234,19 @@ def test_wire_filters(app_client):
     assert [i["id"] for i in c.get("/api/wire?team=McLaren").json()] == ["n1"]
     c.put("/api/settings", json={"follows": [{"name": "Lando Norris"}]})
     assert [i["id"] for i in c.get("/api/wire?mine=1").json()] == ["n1"]
+
+
+def test_wire_shows_each_story_once_and_stored_tags_follow_the_feed(app_client):
+    c, mod = app_client
+    now = datetime.now(timezone.utc)
+    t = lambda m: (now - timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    story = lambda id, src, m: {"id": id, "time": t(m), "title": "Nike joins F1 as apparel partner", "url": f"https://x/{id}",
+                                "source": src, "series": ["f1"], "drivers": [], "teams": []}
+    mod.store.add_news([story("s1", "Autosport", 30), story("s2", "Motorsport.com", 20)])
+    got = c.get("/api/wire?kind=news").json()
+    assert [i["id"] for i in got] == ["s1"] and got[0]["also"][0]["source"] == "Motorsport.com"
+    assert mod.store.add_news([{**story("s1", "Autosport", 30), "series": ["f1", "f1a"]}]) == []   # not new...
+    assert next(n for n in mod.store.news() if n["id"] == "s1")["series"] == ["f1", "f1a"]        # ...but retagged
 
 
 # ---- alerts ------------------------------------------------------------------------------------

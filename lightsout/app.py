@@ -810,7 +810,7 @@ def wire(request: Request, kind: str | None = None, series: str | None = None, d
     """News and the important race events, newest first, with the Wire's filters."""
     items = []
     if kind in (None, "", "news"):
-        items += [{**n, "type": "news"} for n in store.news()]
+        items += [{**n, "type": "news"} for n in news.cluster(store.news())]   # each story once, other outlets under `also`
     if kind in (None, "", "events"):
         items += [{**e, "type": "event", "series": [e["series"]]} for e in store.events_since(_since(30), important=True, limit=400)]
     if series:

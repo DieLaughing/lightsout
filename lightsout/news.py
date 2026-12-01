@@ -1,7 +1,11 @@
 """Racing news for the Wire: free RSS feeds, tagged with series, drivers and teams.
 
 Motorsport.com has one feed per series, so its stories arrive knowing their series; the mixed feeds
-(RACER, The Race) get series from whoever the story mentions. We link out and never copy articles.
+(RACER, The Race, Motorsport.com's GT feed) get series from a series the headline names ("2027 IndyCar season"),
+else the text, else from whoever the story mentions. We link out and never copy articles.
+
+cluster() folds the same story from several outlets into one item (the first to publish it) with the others under
+`also`, so the Wire and Home's Top stories show each story once.
 """
 from __future__ import annotations
 
@@ -15,7 +19,7 @@ from email.utils import parsedate_to_datetime
 from html import unescape
 
 from .adapters.base import get_text
-from .names import Tagger
+from .names import Tagger, fold
 
 log = logging.getLogger("lightsout.news")
 
@@ -51,6 +55,26 @@ FEEDS = [
 ]
 
 
+# A series named outright in a mixed feed's story. Looked for in the headline first, then the text.
+NAMED = [
+    ("f1", r"\bF1\b|Formula 1\b|Formula One"), ("f2", r"\bF2\b|Formula 2\b"), ("f3", r"\bF3\b|Formula 3\b"),
+    ("f1a", r"F1 Academy"), ("fe", r"Formula E\b"), ("indycar", r"\bIndyCar|\bIndy 500|Indianapolis 500"),
+    ("wec", r"\bWEC\b|World Endurance|Le Mans\b"), ("imsa", r"\bIMSA\b|Rolex 24|Petit Le Mans|Sebring 12"),
+    ("cup", r"\bNASCAR\b|Cup Series"), ("noaps", r"O.Reilly Auto Parts Series|Xfinity Series"), ("truck", r"Truck Series"),
+    ("wrc", r"\bWRC\b|World Rally Championship|Rallye Monte|Rally Finland|Safari Rally"), ("motogp", r"\bMotoGP\b"),
+    ("moto2", r"\bMoto2\b"), ("moto3", r"\bMoto3\b"), ("wsbk", r"\bWorldSBK\b|World Superbike"),
+    ("w2rc", r"\bDakar\b"), ("gtwce", r"GT World Challenge Europe"), ("gtwcam", r"GT World Challenge America"),
+    ("igtc", r"Intercontinental GT|Bathurst 12|Spa 24"), ("nls", r"\bNLS\b|N.rburgring Langstrecken"),
+    ("fd", r"Formula DRIFT|Formula D\b"),
+]
+_NAMED = [(sid, re.compile(rx)) for sid, rx in NAMED]
+NASCAR_ALL = {"cup": NASCAR}   # "NASCAR" alone could be any of its three national series: names decide
+
+
+def named_series(text: str) -> list[str]:
+    return [sid for sid, rx in _NAMED if rx.search(text)]
+
+
 def _clean(s: str) -> str:
     s = unescape(re.sub(r"<[^>]+>", " ", s or ""))
     s = re.split(r"\bThe post\b|\bContinue reading\b|\bRead more\b", s)[0]
@@ -59,9 +83,16 @@ def _clean(s: str) -> str:
 
 def _item(title: str, text: str, link: str, when: str, source: str, series: list[str] | None, scope: list[str] | None,
           tagger: Tagger) -> dict | None:
-    drivers, teams = tagger.tag(f"{title} {text}", scope)
+    named = []
+    if series is None and scope is None:   # a mixed feed: a series it names outright narrows who it can be about
+        named = named_series(title) or named_series(text)
+        if named:
+            scope = sorted({x for sid in named for x in NASCAR_ALL.get(sid, [sid])})
+            series = [sid for sid in named if sid != "cup"] or None   # NASCAR: the drivers say which series
+    drivers, teams = tagger.tag(f"{title} {text}", scope, anywhere=bool(series is not None and named))
     tagged = sorted({s for d in drivers for s in tagger.people[d]} & set(scope or tagger.people_series()))
-    found = sorted(set(series or []) | set(tagged))
+    found = sorted(set(series or []) | set(tagged)) or (tagger.team_series(teams) if series is None else []) \
+        or (["cup"] if "cup" in named else [])   # "NASCAR" and no driver: the Cup Series
     if not found:
         return None  # a mixed feed's story about a series we don't cover (IMSA, MotoGP...)
     return {"id": "news:" + hashlib.sha1(link.encode()).hexdigest()[:16], "time": when, "title": title,
@@ -121,3 +152,56 @@ async def fetch_all(tagger: Tagger) -> tuple[list[dict], dict[str, str | None]]:
         log.warning("news page %s failed: %r", F1A_NEWS, exc)
         status[F1A_NEWS] = f"{type(exc).__name__}: {exc}"[:200]
     return items, status
+
+
+# ---- one story, several outlets -----------------------------------------------------------------
+STOP = {"with", "from", "that", "this", "after", "before", "into", "over", "about", "their", "they", "have", "will",
+        "says", "said", "what", "when", "were", "been", "more", "than", "just", "only", "being", "still", "first",
+        "season", "race", "racing", "driver", "drivers", "team", "teams", "year", "2026", "2027", "news", "could", "would"}
+SAME_WITHIN = 36 * 3600   # seconds: the same story published by another outlet within a day and a half
+
+
+def _words(title: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]{4,}", fold(title).lower()) if w not in STOP}
+
+
+def cluster(items: list[dict]) -> list[dict]:
+    """News items (newest first) with the same story from other outlets folded in: the earliest copy leads and the
+    others go under `also` ({source, url, title}). Driver names don't count as shared words (every Qatar story names
+    Russell and Antonelli). Same story, from different outlets within SAME_WITHIN = headlines sharing 3+ other words
+    and half of the shorter one's, or naming the same two or more drivers and sharing another word or two (half)."""
+    from datetime import datetime
+    name_words = lambda i: {w for d in i["drivers"] for w in _words(d)}
+    groups: list[list[dict]] = []
+    recent: list[list[dict]] = []   # groups whose lead is within SAME_WITHIN of the item being placed
+    for i in sorted(items, key=lambda i: i["time"]):            # oldest first: the first to publish leads
+        t = datetime.strptime(i["time"], "%Y-%m-%dT%H:%M:%SZ").timestamp()
+        w, ds = _words(i["title"]) - name_words(i), set(i["drivers"])
+        recent = [g for g in recent if t - g[0]["_t"] <= SAME_WITHIN]
+        for g in recent:
+            lead = g[0]
+            if any(x["source"] == i["source"] for x in g):
+                continue
+            shared = len(w & lead["_w"])
+            if not shared:
+                continue
+            small = min(len(w), len(lead["_w"]))
+            if (shared >= 3 and shared >= small / 2) or \
+               (len(ds) >= 2 and ds == lead["_d"] and shared >= small / 3):
+                g.append(i)
+                break
+        else:
+            g = [{**i, "_w": w, "_t": t, "_d": ds}]
+            groups.append(g)
+            recent.append(g)
+    out = []
+    for g in groups:
+        lead = {k: v for k, v in g[0].items() if k not in ("_w", "_t", "_d")}
+        if len(g) > 1:
+            lead["also"] = [{"source": x["source"], "url": x["url"], "title": x["title"]} for x in g[1:]]
+            lead["series"] = sorted({s for x in g for s in x["series"]})
+            lead["drivers"] = sorted({d for x in g for d in x["drivers"]})
+            lead["teams"] = sorted({d for x in g for d in x["teams"]})
+        out.append(lead)
+    out.sort(key=lambda i: i["time"], reverse=True)
+    return out
