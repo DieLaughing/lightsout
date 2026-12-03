@@ -785,7 +785,7 @@ def _card(name: str, sid: str, table: dict) -> dict | None:
 @app.get("/api/paddock")
 def paddock_winter(series: str = ""):
     """Home's off-season cards ("Winter in the paddock") for the series asked for that are between seasons."""
-    return paddock.winter(store, [s for s in series.split(",") if s in BY_ID])
+    return paddock.winter(store, list(dict.fromkeys(s for s in series.split(",") if s in BY_ID)))   # each series once
 
 
 @app.get("/api/bigraces")

@@ -144,6 +144,14 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   feed (single-series feeds look up full names from every series then); a headline driver with no entry in that series
   is a guest and adds their own series too (Verstappen's Daytona stories = F1 + GTWCE + IMSA). Series names alone in a
   single-series feed's headline add nothing ("F1 ACADEMY", "F2 title bid" would tag half the feeder stories).
+- Home in chapters (2026-12, web/app.js homeView + chapHead/numberChapters/weekendChapter/yoursLine; end of
+  web/style.css): 01 This weekend / On now / Next up (the weekend card, live timing, the Dakar card, Also on now; the line
+  names the series on track up to that Sunday and your driver's place), 02 Your drivers (Following + "In the news about
+  them" = Top stories that are yours), 03 Big races, 04 Around the paddock (winter cards + the other Top stories), 05
+  Upcoming. Each = section.chap-sec with a number, a title and a line; a chapter with nothing in it isn't drawn (big
+  races and the paddock's stories can arrive after the page draws: the section starts hidden and numberChapters()
+  renumbers). Every other visible chapter gets .band, a full-width background (box-shadow spread + clip-path, so no
+  sideways scroll). Wide-screen Home rules match main:has(#upcoming) (#upcoming is inside a chapter now).
 - Top stories (Home, web/app.js topStories): up to 4 stories from the last 48 h of /api/wire?kind=news for the
   switched-on series: about your follows +4, a followed series +1.5, +1 per other outlet (max 3), minus an hour/12.
   Cards link straight to the article ("About Max Verstappen" when it's a follow); "All news ›" opens News. A side-

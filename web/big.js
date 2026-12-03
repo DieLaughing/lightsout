@@ -129,8 +129,7 @@ export function homeCards(c, list, today, skip = []) {
     && (r.status === "now" || c.daysBetween(today, r.start_day) <= FROM_DAYS || followedGuests(r, c).length));
   pick.sort((a, b) => (followedGuests(b, c).length > 0) - (followedGuests(a, c).length > 0) || a.start_day.localeCompare(b.start_day));
   if (!pick.length) return "";
-  return `<div class="h2row"><h2>Big races</h2><a class="h2-more" href="#/big">All ›</a></div>
-    <div class="bgs">${pick.slice(0, HOME_MAX).map(r => card(r, c, today)).join("")}</div>`;
+  return `<div class="bgs">${pick.slice(0, HOME_MAX).map(r => card(r, c, today)).join("")}</div>`;   // its chapter heading is Home's
 }
 
 // The event page of a big race: the look, the line for newcomers and everyone dropping in (with the headlines).

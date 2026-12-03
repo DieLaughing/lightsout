@@ -701,15 +701,16 @@ function weekendHero(sessions, followed, cards, feeds, today) {
 // follow first, then your followed series, then stories several outlets ran, newer before older. Four at most; the
 // rest are a tap away on News.
 const TOP_HOURS = 48, TOP_MAX = 4;
-function topStories(items, followed) {
+function topStories(items, followed, part = "all") {
   const now = Date.now();
-  const picked = (items || []).filter(i => i.type === "news" && now - Date.parse(i.time) < TOP_HOURS * 3600e3).map(i => {
+  const which = i => part === "all" || (part === "mine") === isMine(i);   // Your drivers' chapter gets theirs, the paddock the rest
+  const picked = (items || []).filter(i => i.type === "news" && which(i) && now - Date.parse(i.time) < TOP_HOURS * 3600e3).map(i => {
     const hours = (now - Date.parse(i.time)) / 3600e3;
     return [(isMine(i) ? 4 : 0) + (i.series.some(x => followed.has(x)) ? 1.5 : 0) + Math.min(3, i.also?.length || 0) - hours / 12, i];
   }).sort((a, b) => b[0] - a[0]).slice(0, TOP_MAX).map(([, i]) => i);
   if (!picked.length) return "";
   const about = i => [...i.drivers, ...i.teams].find(n => isMine({ drivers: [n], teams: [] }));
-  return `<div class="h2row"><h2>Top stories</h2><a class="h2-more" href="#/wire">All news ›</a></div>
+  return `<div class="h2row"><h3 class="chap-sub">${part === "mine" ? "In the news about them" : "Top stories"}</h3>${part === "mine" ? "" : `<a class="h2-more" href="#/wire">All news ›</a>`}</div>
     <div class="tss">${picked.map(i => {
       const who = about(i), n = i.also?.length || 0;
       return `<a class="ts${who ? " followed" : ""}" href="${esc(i.url)}" target="_blank" rel="noopener">
@@ -856,6 +857,37 @@ function startTicker() {
 let BANNER = "";   // the home banner's last text, so a redraw doesn't make the page jump while it's re-checked
 const bannerHtml = b => b ? `<div class="getapp"><div>${b}</div><a class="btn primary" href="#/app">Show me how</a><button class="link x" id="hidebanner" aria-label="Hide">✕</button></div>` : "";
 
+// ---- Home's chapters ---------------------------------------------------------------------------------------
+const chapHead = (n, title, sub) => `<div class="chap"><span class="chap-n">${String(n).padStart(2, "0")}</span><h2 class="chap-t">${esc(title)}</h2>${sub ? `<div class="chap-s">${sub}</div>` : ""}</div>`;
+// Numbers and bands follow the chapters on screen (one can appear after the page draws: big races, stories).
+function numberChapters() {
+  [...view.querySelectorAll(".chap-sec")].filter(c => !c.hidden).forEach((c, i) => {
+    const num = c.querySelector(".chap-n"), text = String(i + 1).padStart(2, "0");
+    if (num && num.textContent !== text) num.textContent = text;
+    c.classList.toggle("band", i % 2 === 1);
+  });
+}
+// "This weekend" / "On now" / "Next up", and which series are on track around it.
+function weekendChapter(s, leads, cards, today) {
+  if (!s) return ["On now", ""];
+  const day = s.start_utc ? localDay(s) : s.day, sunday = sundayOf(today);
+  const title = isLive(s) ? "On now" : day <= sunday ? "This weekend" : "Next up";
+  const until = title === "Next up" ? day : sunday;
+  const on = [...new Set(leads.filter(x => (x.start_utc ? localDay(x) : x.day) <= until).map(x => x.series))].map(id => BY_ID[id]?.short || id);
+  const card = (cards || []).find(c => c.series === s.series && c.kind !== "team");
+  const list = on.length > 3 ? `${on.slice(0, 3).join(", ")} and ${on.length - 3} more` : on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : on[0] || "";
+  return [title, [list && `${esc(list)} on track`, card && `${esc(card.name)} is P${esc(card.pos)} in ${esc(BY_ID[card.series]?.short || "")}`].filter(Boolean).join(" · ")];
+}
+// "6 followed · Max Verstappen P2 in F1 · Elfyn Evans leads the WRC"
+function yoursLine(cards) {
+  const seen = new Set(), best = [];
+  for (const c of cards || []) {
+    if (c.kind === "team" || !c.pos || seen.has(c.name) || best.length >= 2) continue;
+    seen.add(c.name);
+    best.push(c.pos === 1 ? `${esc(c.name)} leads ${esc(BY_ID[c.series]?.short || "")}` : `${esc(c.name)} P${esc(c.pos)} in ${esc(BY_ID[c.series]?.short || "")}`);
+  }
+  return [`${follows().length} followed`, ...best].join(" · ");
+}
 async function homeView() {
   setNav("home");
   const ids = enabledSeries();
@@ -883,39 +915,44 @@ async function homeView() {
     follows().length ? fast("/api/cards").catch(() => []) : [], fast(paddockPath()).catch(() => []), dakarP, first]);
   const followed = followedSeries();
   const live = sessions.filter(isLive);
-  let html = "";
   const feeds = allFeeds.filter(f => ids.includes(f.series));
-  if (feeds.length) {
-    html += `<h2>Live timing</h2><div class="card">${feeds.map(f => `<a class="item live-card" href="#/live/${f.series}">
-      <div>${chip(f.series)} <b>${esc(f.event)}</b> · ${esc(f.session)}
-      <div class="muted small">${f.lap ? `Lap ${f.lap}${f.total_laps ? `/${f.total_laps}` : ""} · ` : ""}${esc(f.track || f.status)}${f.connected ? "" : " · finished"}</div></div>
-      <span class="${f.connected ? "live" : "muted small"}">${f.connected ? "LIVE" : "Results"}</span></a>`).join("")}</div>`;
-  }
-
   const today = localDay({ start_utc: new Date().toISOString() });
   // Series between seasons get a winter card instead of leading the weekend card (headline() leaves them out too).
   const winter = winterCards(paddock), winterSet = winterIds(paddock);
   const leads = sessions.filter(s => isLive(s) || (shows(s) && !winterSet.has(s.series)));
   const hero = weekendHero(leads, followed, cards, feeds, today);
   const heroEvent = hero && weekendPick(leads, followed);
-  html = hero + html;   // the weekend leads; other series' live timing follows
   const otherLive = live.filter(s => !(heroEvent && s.series === heroEvent.series && s.event_key === heroEvent.event_key));
-  if (dakarNow) html += dakarHome(dakarNow, today);
-  if (otherLive.length) {
-    html += `<h2>Also on now</h2><div class="evcs">${eventCards(otherLive, followed)}</div>`;
-  }
-
-  html += `<div id="big-slot">${BIG_HTML}</div>`;
-  if (winter.length) html += `<h2>Winter in the paddock</h2><div class="pks">${winter.map(w => paddockCard(w, today)).join("")}</div>`;
-  if (follows().length) html += `<h2>Following</h2>${heroCards(cards, heroEvent)}`;
-  html += `<div id="ts-slot">${storiesCopy ? topStories(storiesCopy, followed) : ""}</div>`;
-
   const upcoming = sessions.filter(s => !isLive(s) && shows(s) && (s.start_utc ? Date.parse(s.end_utc) > Date.now() : (s.end_day || s.day) >= today));
-  if (upcoming.length) html += filterBar(upcoming);
-  html += `<div id="upcoming">${upcomingList(upcoming, followed, today)}</div>`;
+
+  // Home in chapters (2026-12): the weekend, your drivers, big races, the paddock, then every race weekend. Each has a
+  // number, a title and a line saying what's in it; every other one sits on a band. Chapters with nothing in them
+  // aren't drawn, and numberChapters() renumbers when a slot fills later (big races, stories).
+  let n = 0;
+  const chap = (id, title, sub, body, hidden = false) => `<section class="chap-sec" id="ch-${id}"${hidden ? " hidden" : ""}>${
+    chapHead(hidden ? 0 : ++n, title, sub)}${body}</section>`;
+  let html = "";
+  const nowBody = hero
+    + (feeds.length ? `<h3 class="chap-sub">Live timing</h3><div class="card">${feeds.map(f => `<a class="item live-card" href="#/live/${f.series}">
+      <div>${chip(f.series)} <b>${esc(f.event)}</b> · ${esc(f.session)}
+      <div class="muted small">${f.lap ? `Lap ${f.lap}${f.total_laps ? `/${f.total_laps}` : ""} · ` : ""}${esc(f.track || f.status)}${f.connected ? "" : " · finished"}</div></div>
+      <span class="${f.connected ? "live" : "muted small"}">${f.connected ? "LIVE" : "Results"}</span></a>`).join("")}</div>` : "")
+    + (dakarNow ? dakarHome(dakarNow, today) : "")
+    + (otherLive.length ? `<h3 class="chap-sub">Also on now</h3><div class="evcs">${eventCards(otherLive, followed)}</div>` : "");
+  if (nowBody) html += chap("now", ...weekendChapter(heroEvent, leads, cards, today), nowBody);
+  if (follows().length) html += chap("yours", "Your drivers", yoursLine(cards), heroCards(cards, heroEvent)
+    + `<div id="ts-mine">${storiesCopy ? topStories(storiesCopy, followed, "mine") : ""}</div>`);
+  html += chap("big", "Big races", `The races everyone tunes in for · <a href="#/big">All ›</a>`, `<div id="big-slot">${BIG_HTML}</div>`, !BIG_HTML);
+  const rest = storiesCopy ? topStories(storiesCopy, followed, "rest") : "";
+  const moves = winter.reduce((t, w) => t + w.moves.length, 0);
+  html += chap("paddock", "Around the paddock", winter.length ? `${winter.length} series between seasons${moves ? ` · ${moves} ${moves === 1 ? "move" : "moves"} in the news` : ""}` : "Stories from every series",
+    (winter.length ? `<div class="pks">${winter.map(w => paddockCard(w, today)).join("")}</div>` : "") + `<div id="ts-slot">${rest}</div>`, !winter.length && !rest);
+  html += chap("upcoming", "Upcoming", "Every race weekend, in your time", (upcoming.length ? filterBar(upcoming) : "")
+    + `<div id="upcoming">${upcomingList(upcoming, followed, today)}</div>`);
   // The get-the-app / alerts banner never holds the page up (checking alerts can wait up to 2 s for the service
   // worker): the slot shows the last answer at once and updates when the check is done.
   paint(`<div id="getapp-slot">${bannerHtml(BANNER)}</div>` + (wrappedBanner() || newBanner()) + html);
+  numberChapters();
   getAppBanner().catch(() => "").then(b => {
     if (local("getappHidden", false)) b = "";   // dismissed while the check was waiting on the service worker
     const slot = view.querySelector("#getapp-slot");
@@ -927,10 +964,17 @@ async function homeView() {
   fast("/api/bigraces").then(list => list.length ? big().then(m => m.homeCards(bigCtx(), list, today, dakarNow ? ["dakar"] : [])) : "").catch(() => "").then(h => {
     const slot = view.querySelector("#big-slot");
     BIG_HTML = h;
-    if (slot && slot.innerHTML !== h) slot.innerHTML = h;
+    if (slot && slot.innerHTML !== h) { slot.innerHTML = h; slot.closest(".chap-sec").hidden = !h; numberChapters(); }
     if (!hadBig && h && slot && (location.hash || "#/") === "#/") route(true);
   });
-  if (!storiesCopy) fast(newsPath()).catch(() => []).then(list => { const slot = view.querySelector("#ts-slot"); if (slot && !slot.childElementCount) slot.innerHTML = topStories(list, followed); });
+  if (!storiesCopy) fast(newsPath()).catch(() => []).then(list => {
+    const mine = view.querySelector("#ts-mine"), slot = view.querySelector("#ts-slot");
+    if (mine && !mine.childElementCount) mine.innerHTML = topStories(list, followed, "mine");
+    if (slot && !slot.childElementCount) {
+      slot.innerHTML = topStories(list, followed, "rest");
+      if (slot.childElementCount) { slot.closest(".chap-sec").hidden = false; numberChapters(); }
+    }
+  });
   const on = listen();
   view.addEventListener("click", e => {
     const t = e.target, dismiss = t.closest("[data-dismiss]"), card = t.closest(".hero[data-href], .frow[data-href]");
