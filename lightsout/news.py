@@ -59,7 +59,8 @@ FEEDS = [
 NAMED = [
     ("f1", r"\bF1\b|Formula 1\b|Formula One"), ("f2", r"\bF2\b|Formula 2\b"), ("f3", r"\bF3\b|Formula 3\b"),
     ("f1a", r"F1 Academy"), ("fe", r"Formula E\b"), ("indycar", r"\bIndyCar|\bIndy 500|Indianapolis 500"),
-    ("wec", r"\bWEC\b|World Endurance|Le Mans\b"), ("imsa", r"\bIMSA\b|Rolex 24|Petit Le Mans|Sebring 12"),
+    ("wec", r"\bWEC\b|World Endurance|(?<!Petit )Le Mans\b"),
+    ("imsa", r"\bIMSA\b|Rolex 24|Daytona 24|24 Hours of Daytona|Petit Le Mans|Sebring 12|12 Hours of Sebring"),
     ("cup", r"\bNASCAR\b|Cup Series"), ("noaps", r"O.Reilly Auto Parts Series|Xfinity Series"), ("truck", r"Truck Series"),
     ("wrc", r"\bWRC\b|World Rally Championship|Rallye Monte|Rally Finland|Safari Rally"), ("motogp", r"\bMotoGP\b"),
     ("moto2", r"\bMoto2\b"), ("moto3", r"\bMoto3\b"), ("wsbk", r"\bWorldSBK\b|World Superbike"),
@@ -68,6 +69,15 @@ NAMED = [
     ("fd", r"Formula DRIFT|Formula D\b"),
 ]
 _NAMED = [(sid, re.compile(rx)) for sid, rx in NAMED]
+
+# The big one-off races drivers cross over for (Verstappen at the Rolex 24, Alonso at the Dakar). A headline naming one
+# puts the story in that race's series too, whatever feed it came from, and in the home series of any guest in it.
+BIG_RACES = [
+    ("imsa", r"Rolex 24|Daytona 24|24 Hours of Daytona|Sebring 12|12 Hours of Sebring|Petit Le Mans"),
+    ("wec", r"(?<!Petit )Le Mans\b"), ("indycar", r"\bIndy 500|Indianapolis 500"), ("cup", r"Daytona 500"),
+    ("w2rc", r"\bDakar\b"), ("igtc", r"Bathurst 12|Spa 24|24 Hours of Spa"),
+]
+_BIG_RACES = [(sid, re.compile(rx)) for sid, rx in BIG_RACES]
 NASCAR_ALL = {"cup": NASCAR}   # "NASCAR" alone could be any of its three national series: names decide
 
 
@@ -89,10 +99,16 @@ def _item(title: str, text: str, link: str, when: str, source: str, series: list
         if named:
             scope = sorted({x for sid in named for x in NASCAR_ALL.get(sid, [sid])})
             series = [sid for sid in named if sid != "cup"] or None   # NASCAR: the drivers say which series
-    drivers, teams = tagger.tag(f"{title} {text}", scope, anywhere=bool(series is not None and named))
+    big = [sid for sid, rx in _BIG_RACES if rx.search(title)]
+    drivers, teams = tagger.tag(f"{title} {text}", scope, anywhere=bool(series is not None and (named or big)))
     tagged = sorted({s for d in drivers for s in tagger.people[d]} & set(scope or tagger.people_series()))
     found = sorted(set(series or []) | set(tagged)) or (tagger.team_series(teams) if series is None else []) \
         or (["cup"] if "cup" in named else [])   # "NASCAR" and no driver: the Cup Series
+    head = fold(title)
+    in_head = [d for d in drivers if d in tagger.last_re and tagger.last_re[d].search(head)] if big else []
+    if in_head:   # a headline driver going to a big race: one with no race there brings their own series along
+        guests = {s for d in in_head if not tagger.people[d] & set(big) for s in tagger.people[d]}
+        found = sorted(set(found) | set(big) | guests)
     if not found:
         return None  # a mixed feed's story about a series we don't cover (IMSA, MotoGP...)
     return {"id": "news:" + hashlib.sha1(link.encode()).hexdigest()[:16], "time": when, "title": title,

@@ -84,6 +84,32 @@ def test_mixed_feed_follows_the_series_its_headline_names():
     assert d["series"] == ["cup"]
 
 
+def test_big_race_headline_adds_its_series_and_the_guests_own():
+    from lightsout import news
+    from lightsout.names import Tagger
+    t = Tagger(ENTRIES + [{"series": "imsa", "name": "Matt Campbell", "team": "Porsche", "number": "6"},
+                          {"series": "f1", "name": "Fernando Alonso", "team": "Aston Martin", "number": "14"},
+                          {"series": "gtwce", "name": "Max Verstappen", "team": "Verstappen Racing", "number": "3"}])
+    item = lambda title, text, source, series, scope: news._item(title, text, "https://x/" + title, "2026-12-02T10:00:00Z",
+                                                                 source, series, scope, t)
+    # An F1 feed's story about Daytona: IMSA too.
+    a = item("Max Verstappen names the main challenge of racing in the Daytona 24 Hours", "", "Motorsport.com", ["f1"], ["f1"])
+    assert a["series"] == ["f1", "gtwce", "imsa"] and a["drivers"] == ["Max Verstappen"]
+    # The IMSA feed's copy: the guest is tagged (full name from any series) and brings his own series.
+    b = item("Max Verstappen confirms Daytona 24 Hours entry", "Max Verstappen will race a Mercedes.", "Motorsport.com", ["imsa"], ["imsa"])
+    assert b["series"] == ["f1", "gtwce", "imsa"] and b["drivers"] == ["Max Verstappen"]
+    c = item("Alonso, Loeb join Aston Martin for 2027 Dakar Rally", "", "Autosport", ["f1"], ["f1"])
+    assert c["series"] == ["f1", "w2rc"]
+    # A regular at the race adds nothing; neither does a big race with no driver in the headline.
+    d = item("Matt Campbell joins Riley for the Rolex 24", "", "Motorsport.com", ["imsa"], ["imsa"])
+    assert d["series"] == ["imsa"]
+    e = item("Team adds investors, including an Indy 500 winner", "Max Verstappen fan.", "Motorsport.com", ["cup"], ["cup"])
+    assert e is None or e["series"] == ["cup"]
+    # "Petit Le Mans" is IMSA, not Le Mans.
+    assert news.named_series("Petit Le Mans preview") == ["imsa"]
+    assert news.named_series("Verstappen to tackle Daytona 24 Hours") == ["imsa"]
+
+
 def test_cluster_folds_the_same_story_from_other_outlets():
     from lightsout import news
     n = lambda id, src, title, time, drivers=(): {"id": id, "source": src, "title": title, "time": time, "url": f"https://x/{id}",

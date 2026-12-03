@@ -9,6 +9,12 @@
   text: "Your racing year on one card, made to screenshot: your Pick'em points, duels and locks, your best call, where you finished, your best Reaction test start and the champions of the series you follow. It stays in Settings after the holidays."
   link: "#/wrapped"
 
+- date: 2026-12-03
+  kind: improved
+  title: "Drivers racing outside their usual series"
+  text: "When a driver heads to one of the big one-off races, like Max Verstappen at the Rolex 24 at Daytona or Fernando Alonso at the Dakar, the story now shows up under that race's series as well as the driver's usual one. Follow a driver and you'll see where else they're racing, whichever outlet covers it."
+  link: "#/wire"
+
 - date: 2026-11-30
   kind: improved
   title: "Top stories on Home, and a calmer News page"

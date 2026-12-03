@@ -139,6 +139,11 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   headline names (news.NAMED: "IndyCar", "IMSA", "F1"...; else the text) sets the series and narrows surname matches,
   full names still count from any series; no driver found = the one series its teams point to (Tagger.team_series;
   makes only as F1 teams), or Cup for "NASCAR".
+  Big races (news.BIG_RACES: Rolex 24/Daytona 24, Sebring 12, Petit Le Mans, Le Mans, Indy 500, Daytona 500, Dakar,
+  Bathurst 12, Spa 24): a headline naming one plus a driver named in the headline adds that race's series, from any
+  feed (single-series feeds look up full names from every series then); a headline driver with no entry in that series
+  is a guest and adds their own series too (Verstappen's Daytona stories = F1 + GTWCE + IMSA). Series names alone in a
+  single-series feed's headline add nothing ("F1 ACADEMY", "F2 title bid" would tag half the feeder stories).
 - Top stories (Home, web/app.js topStories): up to 4 stories from the last 48 h of /api/wire?kind=news for the
   switched-on series: about your follows +4, a followed series +1.5, +1 per other outlet (max 3), minus an hour/12.
   Cards link straight to the article ("About Max Verstappen" when it's a follow); "All news ›" opens News. A side-
