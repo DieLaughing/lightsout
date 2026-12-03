@@ -96,7 +96,7 @@
   name: 24 Hours of Le Mans
   series: [wec]
   event: "^24 Hours of Le Mans"
-  headline: "(?<!Petit )Le Mans\\b"
+  headline: "24 Hours of Le Mans|Le Mans 24|(?<!Petit )(?<!Asian )(?<!European )(?<!Star )Le Mans(?! Series| Cup)\\b"
   kind: night
   about: "The most famous race in the world: twenty-four hours in France, run since 1923. Hypercars, prototypes and GT cars share the track, and winning it is part of motorsport's Triple Crown with Monaco and the Indy 500."
 

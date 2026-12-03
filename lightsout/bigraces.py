@@ -62,15 +62,34 @@ def remember(store, items: list[dict], now: datetime | None = None) -> int:
         if n["id"] in kept or n["time"] < cut or not n.get("drivers"):
             continue
         if any(r["_head"] and r["_head"].search(n["title"]) for r in races()):
-            kept[n["id"]] = {k: n.get(k) for k in ("id", "time", "title", "url", "source", "drivers")}
+            kept[n["id"]] = {k: n.get(k) for k in ("id", "time", "title", "text", "url", "source", "drivers")}
     if not hit or {m["id"] for m in hit[0]} != kept.keys():
         store.save_cached(NEWS_KEY, sorted(kept.values(), key=lambda m: m["time"], reverse=True))
     return len(kept) - before
 
 
-def _in_title(name: str, title: str) -> bool:
+def _at(name: str, title: str) -> int:
+    """Where the headline names the driver (full name or surname), or -1."""
     t = fold(title)
-    return bool(_word(name).search(t) or (len(surname(name)) >= 3 and _word(surname(name)).search(t)))
+    m = _word(name).search(t) or (len(surname(name)) >= 3 and _word(surname(name)).search(t))
+    return m.start() if m else -1
+
+
+def _subjects(title: str, drivers: list[str], race: dict) -> list[str]:
+    """The drivers a headline is about: named before the race ("Verstappen to contest the Daytona 24 Hours"), or
+    the first one named ("Alonso says Dakar is on his mind"). Not someone quoted after it ("...plan (and
+    Verstappen's view)")."""
+    where = {d: _at(d, title) for d in drivers}
+    named = sorted((at, d) for d, at in where.items() if at >= 0)
+    race_at = race["_head"].search(fold(title))
+    race_at = race_at.start() if race_at else len(title)
+    return [d for at, d in named if at < race_at or d == named[0][1]]
+
+
+def _later_only(n: dict, season: int) -> bool:
+    """A story that only names years after this edition's ("eyes a 2028 Nürburgring outing") is about a later one."""
+    years = {int(y) for y in re.findall(r"\b(20\d\d)\b", f"{n['title']} {n.get('text') or ''}")}
+    return bool(years) and season not in years and min(years) > season
 
 
 def _matching(store, sid: str, race: dict) -> list[dict]:
@@ -129,13 +148,13 @@ def guests(store, race: dict, ev: dict, prev_end: str | None, grids: dict[str, s
                 out.setdefault(normalise(name), {"name": name, "from": frm, "how": "entered"})
     lo = max(prev_end or "", (date.fromisoformat(ev["start_day"]) - timedelta(days=EDITION_DAYS)).isoformat())
     for n in sorted(kept, key=lambda n: n["time"], reverse=True):   # newest first
-        if not race["_head"] or not (lo < n["time"][:10] <= ev["end_day"]) or not race["_head"].search(n["title"]) \
-                or NOT_GOING.search(n["title"]):
+        if not race["_head"] or not (lo < n["time"][:10] <= ev["end_day"]) or not race["_head"].search(fold(n["title"])) \
+                or NOT_GOING.search(n["title"]) or _later_only(n, ev["season"]):
             continue
         how = "maybe" if MAYBE.search(n["title"]) else "news"
-        for d in n["drivers"]:
+        for d in _subjects(n["title"], n["drivers"], race):
             k = normalise(d)
-            if not (frm := _from(grids.get(k, set()), race)) or not _in_title(d, n["title"]):
+            if not (frm := _from(grids.get(k, set()), race)):
                 continue
             g = out.get(k)
             if g and (g.get("title") and RANK[g["how"]] <= RANK[how]):

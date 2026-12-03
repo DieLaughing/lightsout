@@ -54,6 +54,21 @@ def test_next_edition_and_guests_from_the_news(tmp_path):
     assert rolex["guests"][0]["title"].startswith("Max Verstappen confirms")
 
 
+def test_quoted_drivers_later_editions_and_other_le_mans_races(tmp_path):
+    s = _store(tmp_path)
+    s.save("igtc", AdapterResult([_event("2027-n24", 2027, date(2027, 5, 27), "ADAC RAVENOL 24h Nürburgring")], [2027]))
+    s.save("f1", AdapterResult([], [], [Entry("Max Verstappen", "Red Bull Racing"), Entry("Andrea Kimi Antonelli", "Mercedes")]))
+    s.save("wec", AdapterResult([_event("2027-lm", 2027, date(2027, 6, 6), "24 Hours of Le Mans")], [2027]))
+    s.save("indycar", AdapterResult([], [], [Entry("Sting Ray Robb", "Juncos")]))
+    plan = _news("a", "Antonelli's Nurburgring 24 plan explained (and Verstappen's view)", ["Andrea Kimi Antonelli", "Max Verstappen"])
+    bigraces.remember(s, [plan, _news("b", "Sting Ray Robb secures United Autosports Asian Le Mans seat", ["Sting Ray Robb"])], NOW)
+    by = {r["id"]: r for r in bigraces.summary(s, NOW)}
+    assert [g["name"] for g in by["n24"]["guests"]] == ["Andrea Kimi Antonelli"]   # Verstappen is only quoted
+    assert by["lemans"]["guests"] == []                                         # the Asian Le Mans Series isn't Le Mans
+    s.save_cached(bigraces.NEWS_KEY, [{**plan, "text": "Toto Wolff has cleared him to race it in 2028."}])
+    assert next(r for r in bigraces.summary(s, NOW) if r["id"] == "n24")["guests"] == []   # that's the 2028 race
+
+
 def test_guest_from_another_series_of_the_same_kind_is_not_one(tmp_path):
     s = _store(tmp_path)
     s.save("cup", AdapterResult([], [], [Entry("Kyle Larson", "Hendrick")]))   # Zilisch only on the IMSA grid now

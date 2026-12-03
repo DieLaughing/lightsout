@@ -285,7 +285,10 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   last year's IMSA one-offs count as regulars while the standings carry them): entrants on its entry list (event_entry),
   and headlines naming the race and the driver (news items kept under cache key bigraces:news for 400 days by the news
   loop, since signings come months ahead; only since the previous edition ended or 300 days before the start). NOT_GOING
-  headlines ("ruled out", "future") never count; MAYBE ones ("considering", "report") show as rumoured. summary() is
+  headlines ("ruled out", "future") never count; MAYBE ones ("considering", "report") show as rumoured. Only the
+  headline's subjects count (named before the race, or the first driver named: not "...(and Verstappen's view)"), and a
+  story naming only years after the edition's season is about a later one. Le Mans' pattern leaves out the Asian/European
+  Le Mans Series, Le Mans Cup and Lone Star Le Mans. summary() is
   memoised per day + kept-headlines version (~3 ms cold). news.BIG_RACES is built from the same file's `headline`.
   Home (#big-slot after Also on now, filled after the page draws; BIG_HTML keeps the last cards for redraws; one quiet
   redraw the first time the data lands so Upcoming gets its tags): up to 2 races on now or within 60 days, or any with
