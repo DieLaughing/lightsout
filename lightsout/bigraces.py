@@ -58,12 +58,14 @@ def remember(store, items: list[dict], now: datetime | None = None) -> int:
     hit = store.cached(NEWS_KEY)
     kept = {m["id"]: m for m in (hit[0] if hit else []) if m["time"] >= cut}
     before = len(kept)
-    for n in items:
-        if n["id"] in kept or n["time"] < cut or not n.get("drivers"):
+    changed = False
+    for n in items:   # a story still in its feed is filed again: its tags (and fields) stay current, as News does
+        if n["time"] < cut or not n.get("drivers") or not any(r["_head"] and r["_head"].search(fold(n["title"])) for r in races()):
             continue
-        if any(r["_head"] and r["_head"].search(n["title"]) for r in races()):
-            kept[n["id"]] = {k: n.get(k) for k in ("id", "time", "title", "text", "url", "source", "drivers")}
-    if not hit or {m["id"] for m in hit[0]} != kept.keys():
+        row = {k: n.get(k) for k in ("id", "time", "title", "text", "url", "source", "drivers")}
+        changed |= kept.get(n["id"]) != row
+        kept[n["id"]] = row
+    if changed or not hit or {m["id"] for m in hit[0]} != kept.keys():
         store.save_cached(NEWS_KEY, sorted(kept.values(), key=lambda m: m["time"], reverse=True))
     return len(kept) - before
 
