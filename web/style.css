@@ -830,6 +830,7 @@ details.more-odds > summary { padding: 8px 12px; border-top: 1px solid var(--bor
 .mtg .place-link:hover { text-decoration: underline; }
 .mtg .tag.tix { padding: 0; background: none; border: 0; color: var(--muted); font-weight: 500; }
 .mtg .tag.tix:hover { color: var(--text); }
+.mtg .tag.big-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); vertical-align: 2px; }
 .mtg .badge b { background: none !important; padding: 0; letter-spacing: .07em; }
 .mtg-watch { align-items: baseline; gap: 4px 12px; margin-top: 4px; }
 .mtg-subhead { font-weight: 600; }

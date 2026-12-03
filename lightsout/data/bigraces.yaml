@@ -1,0 +1,128 @@
+# Big races: the one-off races people tune in for even when they don't follow the series, and the ones drivers
+# cross over for (Verstappen at the Rolex 24, Alonso at the Dakar). lightsout/bigraces.py finds each one's next
+# edition in the stored schedules and who's dropping in; news.py tags stories that name one.
+#
+#   series    where to look for it, first match wins (more than one: the same race counts for several series)
+#   event     regex on the event name in those series
+#   headline  regex on news headlines about it (left out: headlines never count, e.g. "Monaco" is every F1 story)
+#   kind      the look of its card: night (24 hours), dusk (12 hours into the night), oval, street, desert, snow
+#   usually   when it's held, shown until next edition's dates are in the schedules
+#   about     one or two lines for someone new to racing: what it is and why people care
+#
+# In calendar order. Check the names against each January's schedules.
+
+- id: dakar
+  usually: January
+  name: The Dakar
+  series: [w2rc]
+  event: "Dakar"
+  headline: "\\bDakar\\b"
+  kind: desert
+  about: "Two weeks of racing across the desert, stage after stage, for bikes, cars and trucks. Drivers navigate from a road book, and just finishing is an achievement."
+
+- id: monte
+  usually: January
+  name: Rallye Monte-Carlo
+  series: [wrc]
+  event: "Monte[- ]Carlo"
+  headline: "Rallye Monte|Monte[- ]Carlo Rally"
+  kind: snow
+  about: "The oldest rally there is (first run in 1911) and the WRC's season opener: mountain roads in the French Alps that can be dry, wet, icy and snowy on the same stage."
+
+- id: rolex24
+  usually: January
+  name: Rolex 24 at Daytona
+  series: [imsa]
+  event: "Rolex 24 At Daytona"
+  headline: "Rolex 24|Daytona 24|24 Hours of Daytona"
+  kind: night
+  about: "Twenty-four hours around Daytona's banked oval and infield in January. It opens the sports car year, and F1, IndyCar and NASCAR drivers often join a team just for this race."
+
+- id: bathurst12
+  usually: February
+  name: Bathurst 12 Hour
+  series: [igtc]
+  event: "Bathurst 12"
+  headline: "Bathurst 12"
+  kind: dusk
+  about: "GT cars on Mount Panorama, a public road that climbs and drops down a mountain in New South Wales. It starts before sunrise and runs for twelve hours."
+
+- id: daytona500
+  usually: February
+  name: Daytona 500
+  series: [cup]
+  event: "^DAYTONA 500$"
+  headline: "Daytona 500"
+  kind: oval
+  about: "NASCAR's biggest race opens its season: 500 miles on Daytona's high banks. The cars race in tight packs, so the last lap can change everything."
+
+- id: sebring12
+  usually: March
+  name: 12 Hours of Sebring
+  series: [imsa]
+  event: "Twelve Hours of Sebring|12 Hours of Sebring"
+  headline: "Sebring 12|12 Hours of Sebring"
+  kind: dusk
+  about: "Twelve hours on a bumpy old airfield in Florida, from daylight into the night. Teams come to test their cars for Le Mans, because a car that survives Sebring can survive anything."
+
+- id: indy500
+  usually: May
+  name: Indianapolis 500
+  series: [indycar]
+  event: "Indianapolis 500"
+  headline: "\\bIndy 500|Indianapolis 500"
+  kind: oval
+  about: "One of the biggest single-day sporting events in the world: 33 cars, 200 laps of the Indianapolis oval at about 220 mph, on Memorial Day weekend. Qualifying takes a weekend of its own."
+
+- id: n24
+  usually: May or June
+  name: Nürburgring 24 Hours
+  series: [igtc]
+  event: "24h N(ü|u|-)?r?burgring"
+  headline: "N(ü|u)rburgring 24|24h N(ü|u)rburgring|24 Hours of (the )?N(ü|u)rburgring|\\bN24\\b"
+  kind: night
+  about: "Twenty-four hours on the Nordschleife, 25 km of narrow road through the Eifel forest, with well over 100 cars on track at once, from factory GT3 teams to amateurs in hatchbacks."
+
+- id: monaco
+  usually: June
+  name: Monaco Grand Prix
+  series: [f1]
+  event: "Monaco Grand Prix"
+  kind: street
+  about: "F1's most famous race, through the streets of Monte Carlo. They're barely wide enough to pass on, so Saturday's qualifying decides most of it."
+
+- id: lemans
+  usually: June
+  name: 24 Hours of Le Mans
+  series: [wec]
+  event: "^24 Hours of Le Mans"
+  headline: "(?<!Petit )Le Mans\\b"
+  kind: night
+  about: "The most famous race in the world: twenty-four hours in France, run since 1923. Hypercars, prototypes and GT cars share the track, and winning it is part of motorsport's Triple Crown with Monaco and the Indy 500."
+
+- id: spa24
+  usually: June or July
+  name: 24 Hours of Spa
+  series: [gtwce, igtc]
+  event: "24 Hours of Spa"
+  headline: "Spa 24|24 Hours of Spa"
+  kind: night
+  about: "The biggest GT3 race of the year: twenty-four hours through the Belgian forest at Spa-Francorchamps, with Eau Rouge taken flat out in the dark."
+
+- id: petit
+  usually: October
+  name: Petit Le Mans
+  series: [imsa]
+  event: "Petit Le Mans"
+  headline: "Petit Le Mans"
+  kind: dusk
+  about: "Ten hours at Road Atlanta to close the IMSA season, finishing after dark. Championships are often settled here."
+
+- id: macau
+  usually: November
+  name: Macau Grand Prix
+  series: [frwc, gtwc, f4wc]
+  event: "Macau"
+  headline: "Macau Grand Prix|Macau GP"
+  kind: street
+  about: "A street race on Macau's Guia circuit: walls inches away up the hill, a fast run along the seafront. Young single-seater drivers and GT cars race it on the same November weekend."

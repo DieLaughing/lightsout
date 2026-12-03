@@ -11,18 +11,19 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 
-from . import follow, news, watch, wrapped
+from . import bigraces, follow, news, watch, wrapped
 from .db import Store
 from .push import Pusher
 from .series import BY_ID, SERIES
 
 log = logging.getLogger("lightsout.alerts")
 
-KINDS = ("start", "cautions", "incidents", "results", "news")
+KINDS = ("start", "cautions", "incidents", "results", "news", "big")
 RECENT = timedelta(minutes=15)
 NEWS_RECENT = timedelta(hours=6)
 NEWS_PER_RUN = 4                 # per person, so a big news day doesn't bury the phone
 START_WINDOW = (timedelta(minutes=-5), timedelta(minutes=10))
+BIG_EVE_FROM = 14                # UTC hour the day-before-a-big-race reminder can go out (9-10 AM Eastern)
 RACE_WIDE = {"caution": "cautions", "red_flag": "cautions", "result": "results"}
 PERSONAL = {"incident", "investigation", "penalty", "retired", "lead"}
 
@@ -161,6 +162,43 @@ class Alerts:
                 n += await self.send(p["subs"], {"title": f"Your {year} Season Wrapped is here",
                                                  "body": "Your Pick'em calls, your best start and the champions you followed. Made to screenshot.",
                                                  "url": f"{self.base}/#/wrapped", "tag": key})
+        return n
+
+    async def on_bigraces(self, now: datetime | None = None) -> int:
+        """Big races (bigraces.py) for people who follow a guest in one: when an entry list confirms them, and the day
+        before the race (from BIG_EVE_FROM UTC, about 9 AM in the US). The first run only marks who's already
+        entered, so switching this on doesn't send a pile of old news."""
+        races = [r for r in bigraces.summary(self.store, now) if r["status"] in ("soon", "later", "now") and r["guests"]]
+        now = now or datetime.now(timezone.utc)
+        entered, eves = [], []
+        for r in races:
+            for g in r["guests"]:
+                key = f"big:{r['id']}:{r['season']}:entered:{follow.normalise(g['name'])}"
+                if g["how"] == "entered" and not self.store.was_sent(key):
+                    entered.append((key, r, [g]))
+            key, sure = f"big:{r['id']}:{r['season']}:eve", [g for g in r["guests"] if g["how"] != "maybe"]
+            eve = datetime.fromisoformat(r["day"]).date() - timedelta(days=1)
+            if sure and eve == now.date() and now.hour >= BIG_EVE_FROM and not self.store.was_sent(key):
+                eves.append((key, r, sure))
+        if not self.store.was_sent("big:baseline"):
+            self.store.mark_sent(["big:baseline", *(k for k, _, _ in entered)])
+            entered = []
+        self.store.mark_sent([k for k, _, _ in entered + eves])
+        n = 0
+        for p in self.people() if entered or eves else []:
+            if not p["prefs"]["big"]:
+                continue
+            for kind, (_, r, gs) in [*(("entered", x) for x in entered), *(("eve", x) for x in eves)]:
+                who = matches(p["follows"], [g["name"] for g in gs])
+                if not who:
+                    continue
+                if kind == "entered":
+                    title, body = f"{who[0]} is entered for the {r['name']}", f"{r['place']} · {r['start_day']} to {r['end_day']}"
+                else:
+                    w = watch.watch_for(r["series"], "race", None)
+                    title, body = f"Tomorrow: {' and '.join(who[:2])} at the {r['name']}", r["place"] + (f" · Watch: {w['label']}" if w else "")
+                n += await self.send(p["subs"], {"title": title, "body": body, "tag": f"big:{r['id']}",
+                                                 "url": f"{self.base}/#/event/{r['series']}/{r['event_key']}"})
         return n
 
     async def send(self, subs: list[dict], payload: dict) -> int:

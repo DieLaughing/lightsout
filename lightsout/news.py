@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
 
+from . import bigraces
 from .adapters.base import get_text
 from .names import Tagger, fold
 
@@ -70,13 +71,10 @@ NAMED = [
 ]
 _NAMED = [(sid, re.compile(rx)) for sid, rx in NAMED]
 
-# The big one-off races drivers cross over for (Verstappen at the Rolex 24, Alonso at the Dakar). A headline naming one
-# puts the story in that race's series too, whatever feed it came from, and in the home series of any guest in it.
-BIG_RACES = [
-    ("imsa", r"Rolex 24|Daytona 24|24 Hours of Daytona|Sebring 12|12 Hours of Sebring|Petit Le Mans"),
-    ("wec", r"(?<!Petit )Le Mans\b"), ("indycar", r"\bIndy 500|Indianapolis 500"), ("cup", r"Daytona 500"),
-    ("w2rc", r"\bDakar\b"), ("igtc", r"Bathurst 12|Spa 24|24 Hours of Spa"),
-]
+# The big one-off races drivers cross over for (Verstappen at the Rolex 24, Alonso at the Dakar), from
+# data/bigraces.yaml. A headline naming one puts the story in that race's series too, whatever feed it came from, and
+# in the home series of any guest in it.
+BIG_RACES = bigraces.headline_series()
 _BIG_RACES = [(sid, re.compile(rx)) for sid, rx in BIG_RACES]
 NASCAR_ALL = {"cup": NASCAR}   # "NASCAR" alone could be any of its three national series: names decide
 
