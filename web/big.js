@@ -70,8 +70,6 @@ const CSS = `
 }`;
 
 const HOME_MAX = 2;
-const FROM_DAYS = 60;   // matches bigraces.SOON_DAYS
-const HOW = { entered: "", news: "", maybe: "rumoured" };
 
 function style() {
   if (!document.getElementById("big-css")) document.head.append(Object.assign(document.createElement("style"), { id: "big-css", textContent: CSS }));
@@ -90,13 +88,14 @@ function count(r, c, today) {
   if (r.status === "now") return `<div class="bg-count"><span class="live">ON NOW</span></div>`;
   if (r.status === "done" || r.status === "tba") return "";
   const days = Math.max(0, c.daysBetween(today, raceDay(r, c)));
-  return `<div class="bg-count"><b>${days}</b><small>${days === 1 ? "day to the green flag" : days ? "days to the green flag" : "Race day"}</small></div>`;
+  if (!days) return `<div class="bg-count"><span class="live">RACE DAY</span></div>`;
+  return `<div class="bg-count"><b>${days}</b><small>${days === 1 ? "day" : "days"} to the green flag</small></div>`;
 }
 
 function guestLi(g, c, withHead) {
   const from = g.from.map(s => c.BY_ID[s]?.short || s).join(", ");
   const head = withHead && g.title ? `<a class="ghead" href="${c.esc(g.url)}" target="_blank" rel="noopener">${c.esc(g.title)} · ${c.esc(g.source || "")}${g.time ? `, ${c.esc(c.ago(g.time))}` : ""} ↗</a>` : "";
-  const how = g.how === "entered" ? "on the entry list" : HOW[g.how];
+  const how = g.how === "entered" ? "on the entry list" : g.how === "maybe" ? "rumoured" : "";
   return `<li><a class="gname" href="#/driver/${encodeURIComponent(g.name)}">${c.esc(g.name)}</a><span class="gfrom">${c.esc(from)}</span>${
     how ? ` <span class="small">${how}</span>` : ""}${c.isFollowed(g.name) ? `<span class="gyou">★ You follow</span>` : ""}${head}</li>`;
 }
@@ -121,12 +120,12 @@ function card(r, c, today, { cls = "", heads = false, max = 3, about = true, tit
   </section>`;
 }
 
-// Home: the big races on now or within FROM_DAYS (one with a driver you follow in it, from any distance), yours
-// first, at most HOME_MAX. `skip` = race ids Home already has a card for (the Dakar's stage card).
+// Home: the big races on now or soon (bigraces.SOON_DAYS; one with a driver you follow in it, from any distance),
+// yours first, at most HOME_MAX. `skip` = race ids Home already has a card for (the Dakar's stage card).
 export function homeCards(c, list, today, skip = []) {
   style();
-  const pick = (list || []).filter(r => !skip.includes(r.id) && r.status !== "tba" && r.status !== "done"
-    && (r.status === "now" || c.daysBetween(today, r.start_day) <= FROM_DAYS || followedGuests(r, c).length));
+  const pick = (list || []).filter(r => !skip.includes(r.id)
+    && (r.status === "now" || r.status === "soon" || (r.status === "later" && followedGuests(r, c).length)));
   pick.sort((a, b) => (followedGuests(b, c).length > 0) - (followedGuests(a, c).length > 0) || a.start_day.localeCompare(b.start_day));
   if (!pick.length) return "";
   return `<div class="bgs">${pick.slice(0, HOME_MAX).map(r => card(r, c, today)).join("")}</div>`;   // its chapter heading is Home's

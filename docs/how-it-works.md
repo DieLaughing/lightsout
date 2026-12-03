@@ -298,9 +298,9 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   story naming only years after the edition's season is about a later one. Le Mans' pattern leaves out the Asian/European
   Le Mans Series, Le Mans Cup and Lone Star Le Mans. summary() is
   memoised per day + kept-headlines version (~3 ms cold). news.BIG_RACES is built from the same file's `headline`.
-  Home (#big-slot after Also on now, filled after the page draws; BIG_HTML keeps the last cards for redraws; one quiet
-  redraw the first time the data lands so Upcoming gets its tags): up to 2 races on now or within 60 days, or any with
-  a followed guest, yours first; the Dakar card steps aside while its stage card is up. Event pages of a big race get
+  Home (chapter "Big races", #big-slot, filled after the page draws; BIG_HTML keeps the last cards for redraws; one
+  quiet redraw the first time the data lands so Upcoming gets its tags): up to 2 races on now or soon (status, SOON_DAYS
+  60), or any with a followed guest, yours first; the Dakar card steps aside while its stage card is up. Event pages of a big race get
   the band (look, countdown to the first race session, about, every guest with their headline). Upcoming's meeting
   cards get a quiet "Big race" tag. Menu line: your driver's race first, else the next one. Alerts (kind `big`,
   Alerts.on_bigraces from starts_loop): a followed guest appearing on an entry list (key big:<id>:<season>:entered:<name>;

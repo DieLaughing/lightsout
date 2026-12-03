@@ -193,7 +193,7 @@ class Alerts:
                 if not who:
                     continue
                 if kind == "entered":
-                    title, body = f"{who[0]} is entered for the {r['name']}", f"{r['place']} · {r['start_day']} to {r['end_day']}"
+                    title, body = f"{who[0]} is entered for the {r['name']}", f"{r['place']} · {bigraces.span(r['start_day'], r['end_day'])}"
                 else:
                     w = watch.watch_for(r["series"], "race", None)
                     title, body = f"Tomorrow: {' and '.join(who[:2])} at the {r['name']}", r["place"] + (f" · Watch: {w['label']}" if w else "")

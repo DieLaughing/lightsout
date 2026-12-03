@@ -39,6 +39,15 @@ MAYBE = re.compile(r"\b(consider(s|ed|ing)?|eyes?|eyeing|hopes?|hoping|could|may
                    r"reportedly|talks?|open to|wants?|keen|linked|set to discuss|in line)\b", re.I)
 
 
+_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+
+def _month(usually: str) -> int:
+    """0-11 for the month a race is usually held ("May or June" = May), 12 when unknown."""
+    word = (usually or "").split(" ")[0]
+    return _MONTHS.index(word) if word in _MONTHS else 12
+
+
 @lru_cache(maxsize=1)
 def races() -> list[dict]:
     rows = yaml.safe_load(DATA.read_text()) or []
@@ -133,12 +142,6 @@ def _from(series: set[str], race: dict) -> list[str]:
 
 
 RANK = {"entered": 0, "news": 1, "maybe": 2}
-_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-
-
-def _month(usually: str) -> int:
-    word = (usually or "").split(" ")[0]
-    return _MONTHS.index(word) if word in _MONTHS else 12
 
 
 def guests(store, race: dict, ev: dict, prev_end: str | None, grids: dict[str, set[str]], kept: list[dict]) -> list[dict]:
@@ -209,6 +212,14 @@ def _summary(store, now: datetime) -> list[dict]:
     # Calendar order; a race without dates yet sits mid-way through the month it's usually held.
     soon = lambda r: r["start_day"] or f"{now.year + (_month(r['usually']) + 1 < now.month)}-{_month(r['usually']) + 1:02d}-15"
     return sorted(out, key=soon)
+
+
+def span(start: str, end: str) -> str:
+    """"Jan 27–31", "Jan 30 – Feb 2" (for alerts)."""
+    a, b = date.fromisoformat(start), date.fromisoformat(end or start)
+    if a == b:
+        return f"{a:%b} {a.day}"
+    return f"{a:%b} {a.day}–{b.day}" if a.month == b.month else f"{a:%b} {a.day} – {b:%b} {b.day}"
 
 
 def for_event(store, series: str, event_key: str, now: datetime | None = None) -> dict | None:

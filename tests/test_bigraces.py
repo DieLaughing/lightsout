@@ -116,6 +116,8 @@ def test_alerts_baseline_then_entered_then_the_day_before(tmp_path, monkeypatch)
                                          entrants=["Kyle Larson", "Max Verstappen"])], [2027]))
     assert asyncio.run(a.on_bigraces(NOW)) == 1
     assert p.sent[-1]["title"] == "Max Verstappen is entered for the Rolex 24 at Daytona"
+    assert p.sent[-1]["body"].endswith("· Jan 27–31")
+    assert bigraces.span("2027-01-30", "2027-02-02") == "Jan 30 – Feb 2"
     assert asyncio.run(a.on_bigraces(NOW)) == 0                       # once
     eve = datetime(2027, 1, 29, 15, tzinfo=timezone.utc)              # the day before race day (Jan 30)
     assert asyncio.run(a.on_bigraces(eve.replace(hour=8))) == 0       # too early in the day
