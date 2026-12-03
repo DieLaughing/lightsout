@@ -11,6 +11,12 @@
 
 - date: 2026-12-03
   kind: improved
+  title: "You'll know when a source stops updating"
+  text: "Lights Out reads every series' schedule, the news feeds and F1 live timing from other sites. If one of them stops answering for a while, a bar at the top now says which one and what might be out of date, instead of the app quietly showing old times. If you see it and it doesn't go away, tap Tell us."
+  link: "#/"
+
+- date: 2026-12-03
+  kind: improved
   title: "Home in chapters"
   text: "Home now reads in chapters: this weekend, your drivers (with the news about them), big races, around the paddock, then every race weekend. Each one has a number, a title and a line saying what's in it, and every other one sits on its own band, so it's easy to see where one part ends and the next begins."
   link: "#/"

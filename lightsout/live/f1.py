@@ -18,6 +18,7 @@ from pathlib import Path
 import websockets
 from curl_cffi import requests as http
 
+from ..health import sources
 from .events import EventLog, car_numbers, classify, short_hash, tidy
 
 log = logging.getLogger("lightsout.live.f1")
@@ -216,6 +217,7 @@ async def run(state: F1State, stop: asyncio.Event) -> None:
                 await ws.send(json.dumps({"type": 1, "invocationId": "1", "target": "Subscribe",
                                           "arguments": [TOPICS]}) + RS)
                 log.info("connected to F1 live timing%s", " via proxy" if PROXY else "")
+                sources.ran("f1-live", True)
                 delay = 2
                 while not stop.is_set():
                     try:
@@ -239,11 +241,13 @@ async def run(state: F1State, stop: asyncio.Event) -> None:
             if stop.is_set():
                 break
             log.warning("F1 live timing connection lost (%r); retrying in %ss", exc, delay)
+            sources.ran("f1-live", False, f"{type(exc).__name__}: {exc}"[:300])
             try:
                 await asyncio.wait_for(stop.wait(), delay)
             except asyncio.TimeoutError:
                 pass
             delay = min(delay * 2, 60)
+    sources.clear("f1-live")   # the session is over: nothing to be down any more
 
 
 def _stream_lines(path: Path):

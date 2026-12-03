@@ -20,6 +20,8 @@ from fastapi.staticfiles import StaticFiles
 
 from . import access, bugs, adapters, alerts, bigraces, changes, colors, dakar, f1a, follow, ics, news, odds, paddock, picks, places, profiles, refresh, slow, tickets, today, usage, watch, weather, wrapped
 from .db import Store
+from .health import sources
+from .series import SERIES as _ALL_SERIES
 from .live.hub import LiveHub
 from .push import Pusher
 from .models import EVENT, PRACTICE, QUALIFYING, RACE, RALLY_DAY, SPRINT
@@ -342,6 +344,32 @@ def _ready_key(request: Request) -> tuple | None:
     return path, request.url.query, request.state.email if path == "/api/wire" else ""
 
 
+store.on_run = sources.ran
+_SOURCE_NAME = {"news": "News", "f1-live": "F1 live timing", **{s.id: s.name for s in _ALL_SERIES}}
+
+
+def _source_changed(source: str, down: bool, error: str | None) -> None:
+    """One push to the owner when a source has been failing for health.DOWN_AFTER, and one when it's back."""
+    name = _SOURCE_NAME.get(source, source)
+    log.warning("source %s %s: %s", source, "down" if down else "back", error or "")
+    title = f"Lights Out: {name} {'is failing' if down else 'is back'}"
+    text = (f"People see a bar saying {name} may be out of date.\n{error or ''}".strip() if down
+            else f"{name} is updating again.")
+    try:
+        asyncio.get_running_loop().create_task(access.notify(title, text, tags="warning" if down else "white_check_mark"))
+    except RuntimeError:   # no loop (tests): the log line is enough
+        pass
+
+
+sources.on_change = _source_changed
+
+
+def _with_down(response: Response) -> Response:
+    """Every /api answer says which sources are failing (X-Down, ids); web/app.js shows a bar for them."""
+    response.headers["X-Down"] = ",".join(sources.down())
+    return response
+
+
 def _ready_response(hit: tuple, request: Request) -> Response:
     _, raw, gz = hit
     if gz and "gzip" in request.headers.get("accept-encoding", ""):
@@ -368,7 +396,7 @@ async def gate(request: Request, call_next):
             return JSONResponse({"error": "admin only"}, status_code=403)
     key = _ready_key(request)
     if key and (hit := _ready.get(key)) and time.monotonic() - hit[0] < READY_TTL:
-        return _ready_response(hit, request)
+        return _with_down(_ready_response(hit, request))
     started = time.perf_counter()
     response = await call_next(request)
     if path.startswith("/api/") and (took := time.perf_counter() - started) > slow.SLOW:
@@ -380,7 +408,9 @@ async def gate(request: Request, call_next):
         if len(_ready) > 300:
             _ready.clear()
         _ready[key] = hit = (time.monotonic(), raw, gzip.compress(raw, 6) if len(raw) > 1500 else None)
-        return _ready_response(hit, request)
+        return _with_down(_ready_response(hit, request))
+    if path.startswith("/api/"):
+        _with_down(response)
     if not path.startswith(("/api/", "/cal/")):
         # Without this, Cloudflare caches .js/.css for hours and new versions don't show up. Icons barely change (and the
         # page asks for them with ?v=), so a day's cache saves a round trip per navigation on the favicon.

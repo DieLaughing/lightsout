@@ -1027,3 +1027,13 @@ h2.chap-t { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.01em
   h2.chap-t { font-size: 23px; }
   .chap-s { margin-left: 0; width: 100%; text-align: left; font-size: 13.5px; }
 }
+
+/* A data source failing (showDown in app.js): one quiet amber bar under the menu bar, in the page's width. */
+.downbar { max-width: calc(760px + var(--sl) + var(--sr)); margin: 6px auto 0; padding: 0 calc(16px + var(--sr)) 0 calc(16px + var(--sl)); }
+.downbar > div { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 14px;
+  background: #fdf0dc; color: #8a5300; font-size: .875rem; line-height: 1.35; }
+.downbar > div > div { flex: 1; }
+.downbar p { margin: 0; }
+.downbar p + p { margin-top: 4px; }
+.downbar a { flex: none; color: inherit; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .downbar > div { background: #33240d; color: #f2c27a; } }

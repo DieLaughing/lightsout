@@ -27,6 +27,13 @@ How the app moves (what animates, what must hold still, timings, rules for new U
 - `./deploy.sh` (maintainers) rsyncs the source to a server over SSH, builds there and restarts; settings in deploy.env.
 - `/` serves index.html with versioned asset URLs (Cloudflare caches .js otherwise). web/sw.js caches the shell and
   shows web/offline.html when the server can't be reached (Cloudflare 502/530).
+- Source health (lightsout/health.py, one `sources` per process): Store.record_run (every series refresh and the
+  news loop) and F1 live timing (connect / connection lost; cleared when the session's feed stops) report there. A
+  source is down after 3+ failures over 10+ minutes with no success between (a failed series retries every 30 min, so
+  about an hour; nobody trying for 3 h = not claimed); one success clears it. Every /api answer (ready-cache ones
+  too) carries `X-Down` (ids); showDown() in web/app.js shows a bar under the menu bar with the series' short name and
+  a Tell us link. Going down and coming back each send the owner one ntfy push. The app never answers 502/503/504 for
+  a source problem (pages read saved data), so a broken source can't trigger web/offline.html.
 
 ## Speed and navigation (2026-10-13)
 - Server: GZip on responses; gate() keeps finished, gzipped answers for READY_PATHS (same for everyone; /api/wire per

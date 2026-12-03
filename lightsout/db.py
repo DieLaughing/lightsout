@@ -92,6 +92,7 @@ def _iso(dt: datetime | None) -> str | None:
 
 class Store:
     def __init__(self, path: Path):
+        self.on_run = None   # (source, ok, error) -> None: lightsout/health.py hears every refresh
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
         self.conn = sqlite3.connect(path, check_same_thread=False)
@@ -218,6 +219,8 @@ class Store:
         return [dict(r) for r in self.conn.execute(q + " ORDER BY start_day", args)]
 
     def record_run(self, series: str, ok: bool, error: str | None = None, counts: tuple[int, int] = (0, 0)):
+        if self.on_run:
+            self.on_run(series, ok, error)
         now = _iso(datetime.now(timezone.utc))
         with self.conn:
             self.conn.execute("INSERT OR IGNORE INTO adapter_run (series) VALUES (?)", (series,))

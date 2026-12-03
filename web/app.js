@@ -103,8 +103,21 @@ const goOffline = () => location.replace(`/offline.html?back=${encodeURIComponen
 const GET_CACHE = new Map();
 const SHOW_COPY_FOR = 30 * 60000;   // older copies wait for fresh data instead
 const FRESH_WAIT = 150;             // ms a page waits for fresh data before drawing the phone's copy
+// A source failing for a while (X-Down on every API answer, lightsout/health.py): a bar says what may be stale.
+let downNow = "";
+function showDown(v) {
+  if (v == null || v === downNow) return;
+  downNow = v;
+  const bar = document.getElementById("downbar"), list = v ? v.split(",") : [];
+  bar.hidden = !list.length;
+  bar.innerHTML = list.length ? `<div><div>${list.map(id => {
+    const name = id === "news" ? "News" : id === "f1-live" ? "F1 live timing" : (s => s?.short || s?.name)(SERIES.find(s => s.id === id)) || id;
+    return `<p><b>${esc(name)} isn't updating.</b> ${id === "news" ? "Stories" : id === "f1-live" ? "Live timing" : "Its times and results"} may be out of date.</p>`;
+  }).join("")}</div><a href="#/report">Tell us</a></div>` : "";
+}
 const api = path => fetch(path, { headers: { Accept: "application/json" } }).then(r => {
   if (PI_DOWN(r.status)) goOffline();
+  showDown(r.headers.get("X-Down"));
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r.json();
 }).then(data => {
@@ -2805,6 +2818,7 @@ async function route(quiet = false) {
       CHANGES = changes;
       if (both) {
         [SERIES, CONFIG] = both;
+        if (downNow) { const v = downNow; downNow = ""; showDown(v); }   // names now known
         BY_ID = Object.fromEntries(SERIES.map(s => [s.id, s]));
         switchOnNewSeries();
         FOLLOW_FIRST = loadFollowStatus();   // home waits for it alongside its own data; other pages wait below
