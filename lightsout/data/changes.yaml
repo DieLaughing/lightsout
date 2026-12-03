@@ -11,6 +11,18 @@
 
 - date: 2026-12-03
   kind: improved
+  title: "Home in chapters"
+  text: "Home now reads in chapters: this weekend, your drivers (with the news about them), big races, around the paddock, then every race weekend. Each one has a number, a title and a line saying what's in it, and every other one sits on its own band, so it's easy to see where one part ends and the next begins."
+  link: "#/"
+
+- date: 2026-12-03
+  kind: new
+  title: "Big races"
+  text: "The races everyone tunes in for, from the Dakar and the Rolex 24 at Daytona to Le Mans and the Indy 500, now have a page of their own in the menu. Each one has a line on what makes it special, a countdown, and the drivers dropping in from other kinds of racing, like Max Verstappen at Daytona. The next ones show up on Home with their own look, and if a driver you follow is racing one, you'll get an alert when they're on the entry list and again the day before."
+  link: "#/big"
+
+- date: 2026-12-03
+  kind: improved
   title: "Drivers racing outside their usual series"
   text: "When a driver heads to one of the big one-off races, like Max Verstappen at the Rolex 24 at Daytona or Fernando Alonso at the Dakar, the story now shows up under that race's series as well as the driver's usual one. Follow a driver and you'll see where else they're racing, whichever outlet covers it."
   link: "#/wire"

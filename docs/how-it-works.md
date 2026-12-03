@@ -144,6 +144,14 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   feed (single-series feeds look up full names from every series then); a headline driver with no entry in that series
   is a guest and adds their own series too (Verstappen's Daytona stories = F1 + GTWCE + IMSA). Series names alone in a
   single-series feed's headline add nothing ("F1 ACADEMY", "F2 title bid" would tag half the feeder stories).
+- Home in chapters (2026-12, web/app.js homeView + chapHead/numberChapters/weekendChapter/yoursLine; end of
+  web/style.css): 01 This weekend / On now / Next up (the weekend card, live timing, the Dakar card, Also on now; the line
+  names the series on track up to that Sunday and your driver's place), 02 Your drivers (Following + "In the news about
+  them" = Top stories that are yours), 03 Big races, 04 Around the paddock (winter cards + the other Top stories), 05
+  Upcoming. Each = section.chap-sec with a number, a title and a line; a chapter with nothing in it isn't drawn (big
+  races and the paddock's stories can arrive after the page draws: the section starts hidden and numberChapters()
+  renumbers). Every other visible chapter gets .band, a full-width background (box-shadow spread + clip-path, so no
+  sideways scroll). Wide-screen Home rules match main:has(#upcoming) (#upcoming is inside a chapter now).
 - Top stories (Home, web/app.js topStories): up to 4 stories from the last 48 h of /api/wire?kind=news for the
   switched-on series: about your follows +4, a followed series +1.5, +1 per other outlet (max 3), minus an hour/12.
   Cards link straight to the article ("About Max Verstappen" when it's a follow); "All news ›" opens News. A side-
@@ -275,6 +283,29 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   so a corrected result corrects the table. Field (25 per class) = this year's overall order and stage top threes,
   then last year's top ten and stage top threes. Tests: tests/test_dakar.py with credited fixtures of the 2026/2027
   articles.
+- Big races (#/big, GET /api/bigraces, lightsout/bigraces.py + data/bigraces.yaml, page in web/big.js loaded on
+  demand): the one-off races people tune in for (Dakar, Monte-Carlo, Rolex 24, Bathurst 12, Daytona 500, Sebring,
+  Indy 500, N24, Monaco, Le Mans, Spa 24, Petit Le Mans, Macau), hand-kept with a line for newcomers, the month it's
+  usually held and a look (kind: night/dusk/oval/street/desert/snow, CSS only, nothing moves). Each one's edition = the
+  first of its series with an event whose name matches `event` (other listed series on overlapping days go under
+  `also`: Spa = GTWCE + IGTC); shown from RECENT_DAYS after to a year ahead, else status tba with `usually`. Guests =
+  drivers from another kind of racing (series.category; anyone on one of the race's own series' grids is a regular, so
+  last year's IMSA one-offs count as regulars while the standings carry them): entrants on its entry list (event_entry),
+  and headlines naming the race and the driver (news items kept under cache key bigraces:news for 400 days by the news
+  loop, since signings come months ahead; only since the previous edition ended or 300 days before the start). NOT_GOING
+  headlines ("ruled out", "future") never count; MAYBE ones ("considering", "report") show as rumoured. Only the
+  headline's subjects count (named before the race, or the first driver named: not "...(and Verstappen's view)"), and a
+  story naming only years after the edition's season is about a later one. Le Mans' pattern leaves out the Asian/European
+  Le Mans Series, Le Mans Cup and Lone Star Le Mans. summary() is
+  memoised per day + kept-headlines version (~3 ms cold). news.BIG_RACES is built from the same file's `headline`.
+  Home (chapter "Big races", #big-slot, filled after the page draws; BIG_HTML keeps the last cards for redraws; one
+  quiet redraw the first time the data lands so Upcoming gets its tags): up to 2 races on now or soon (status, SOON_DAYS
+  60), or any with a followed guest, yours first; the Dakar card steps aside while its stage card is up. Event pages of a big race get
+  the band (look, countdown to the first race session, about, every guest with their headline). Upcoming's meeting
+  cards get a quiet "Big race" tag. Menu line: your driver's race first, else the next one. Alerts (kind `big`,
+  Alerts.on_bigraces from starts_loop): a followed guest appearing on an entry list (key big:<id>:<season>:entered:<name>;
+  the first run only marks who's already there), and the day before race day from 14:00 UTC (key big:<id>:<season>:eve)
+  to followers of a guest who isn't just rumoured.
 - Season Wrapped (#/wrapped, GET /api/wrapped, lightsout/wrapped.py, page in web/wrapped.js loaded on demand; issue #2): each person's year: race Pick'em (races,
   points, duels and locks W-L, exact podium calls, best call = an exact podium spot (P1 first), best race, place per series
   among friends), the Reaction test (best start, place, tries), follows, and champions (P1 of each saved table for the year;

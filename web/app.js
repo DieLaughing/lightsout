@@ -409,7 +409,7 @@ function brandLine() {
 // The menu's lines that say what's waiting, read from the phone's own copies (prefetch() keeps them under ~90 s old),
 // so opening the menu never makes a request. No copy yet: the plain description stays.
 const MENU_INFO = { react: "Mini game: beat the five red lights", home: "Every race weekend, in your time", wire: "Stories about who you follow, and race events", standings: "Drivers, teams and the last race",
-  series: "Every championship, on or off", settings: "Drivers you follow, alerts, calendar" };
+  series: "Every championship, on or off", big: "Le Mans, Indy, Daytona and who's dropping in", settings: "Drivers you follow, alerts, calendar" };
 function menuLines() {
   const set = (id, text) => { const el = document.getElementById(`info-${id}`); if (el && el.textContent !== (text || MENU_INFO[id])) el.textContent = text || MENU_INFO[id]; };
   const h = headline();
@@ -419,6 +419,11 @@ function menuLines() {
   set("wire", mine ? `${mine} new about who you follow` : fresh.length ? `${fresh.length} new ${fresh.length === 1 ? "story" : "stories"}` : "");
   const c = (GET_CACHE.get("/api/cards")?.data || []).find(x => x.pos && x.kind !== "team");
   set("standings", c ? `${c.name}: P${c.pos} in ${BY_ID[c.series]?.short || c.series}` : "");
+  const bigIn = day => { const n = daysBetween(localDay({ start_utc: new Date().toISOString() }), day); return n <= 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`; };
+  const bigAhead = (GET_CACHE.get("/api/bigraces")?.data || []).filter(r => ["now", "soon", "later"].includes(r.status));
+  const bigNext = bigAhead.find(r => r.guests.some(g => isFollowed(g.name))) || bigAhead[0];   // your driver's race first
+  const bigGuest = bigNext?.guests.find(g => isFollowed(g.name));
+  set("big", bigNext ? bigNext.status === "now" ? `On now: ${bigNext.name}` : `${bigGuest ? `${bigGuest.name} at the ` : "Next: "}${bigNext.name} · ${bigIn(bigNext.start_day)}` : "");
   set("series", SERIES.length ? `${enabledSeries().length} of ${SERIES.length} switched on` : "");
   const unseen = unseenChanges().length;
   set("settings", unseen ? `${unseen} new in What's new` : "");
@@ -696,15 +701,16 @@ function weekendHero(sessions, followed, cards, feeds, today) {
 // follow first, then your followed series, then stories several outlets ran, newer before older. Four at most; the
 // rest are a tap away on News.
 const TOP_HOURS = 48, TOP_MAX = 4;
-function topStories(items, followed) {
+function topStories(items, followed, part = "all") {
   const now = Date.now();
-  const picked = (items || []).filter(i => i.type === "news" && now - Date.parse(i.time) < TOP_HOURS * 3600e3).map(i => {
+  const which = i => part === "all" || (part === "mine") === isMine(i);   // Your drivers' chapter gets theirs, the paddock the rest
+  const picked = (items || []).filter(i => i.type === "news" && which(i) && now - Date.parse(i.time) < TOP_HOURS * 3600e3).map(i => {
     const hours = (now - Date.parse(i.time)) / 3600e3;
     return [(isMine(i) ? 4 : 0) + (i.series.some(x => followed.has(x)) ? 1.5 : 0) + Math.min(3, i.also?.length || 0) - hours / 12, i];
   }).sort((a, b) => b[0] - a[0]).slice(0, TOP_MAX).map(([, i]) => i);
   if (!picked.length) return "";
   const about = i => [...i.drivers, ...i.teams].find(n => isMine({ drivers: [n], teams: [] }));
-  return `<div class="h2row"><h2>Top stories</h2><a class="h2-more" href="#/wire">All news ›</a></div>
+  return `<div class="h2row"><h3 class="chap-sub">${part === "mine" ? "In the news about them" : "Top stories"}</h3>${part === "mine" ? "" : `<a class="h2-more" href="#/wire">All news ›</a>`}</div>
     <div class="tss">${picked.map(i => {
       const who = about(i), n = i.also?.length || 0;
       return `<a class="ts${who ? " followed" : ""}" href="${esc(i.url)}" target="_blank" rel="noopener">
@@ -851,6 +857,37 @@ function startTicker() {
 let BANNER = "";   // the home banner's last text, so a redraw doesn't make the page jump while it's re-checked
 const bannerHtml = b => b ? `<div class="getapp"><div>${b}</div><a class="btn primary" href="#/app">Show me how</a><button class="link x" id="hidebanner" aria-label="Hide">✕</button></div>` : "";
 
+// ---- Home's chapters ---------------------------------------------------------------------------------------
+const chapHead = (n, title, sub) => `<div class="chap"><span class="chap-n">${String(n).padStart(2, "0")}</span><h2 class="chap-t">${esc(title)}</h2>${sub ? `<div class="chap-s">${sub}</div>` : ""}</div>`;
+// Numbers and bands follow the chapters on screen (one can appear after the page draws: big races, stories).
+function numberChapters() {
+  [...view.querySelectorAll(".chap-sec")].filter(c => !c.hidden).forEach((c, i) => {
+    const num = c.querySelector(".chap-n"), text = String(i + 1).padStart(2, "0");
+    if (num && num.textContent !== text) num.textContent = text;
+    c.classList.toggle("band", i % 2 === 1);
+  });
+}
+// "This weekend" / "On now" / "Next up", and which series are on track around it.
+function weekendChapter(s, leads, cards, today) {
+  if (!s) return ["On now", ""];
+  const day = s.start_utc ? localDay(s) : s.day, sunday = sundayOf(today);
+  const title = isLive(s) ? "On now" : day <= sunday ? "This weekend" : "Next up";
+  const until = title === "Next up" ? day : sunday;
+  const on = [...new Set(leads.filter(x => (x.start_utc ? localDay(x) : x.day) <= until).map(x => x.series))].map(id => BY_ID[id]?.short || id);
+  const card = (cards || []).find(c => c.series === s.series && c.kind !== "team");
+  const list = on.length > 3 ? `${on.slice(0, 3).join(", ")} and ${on.length - 3} more` : on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : on[0] || "";
+  return [title, [list && `${esc(list)} on track`, card && `${esc(card.name)} is P${esc(card.pos)} in ${esc(BY_ID[card.series]?.short || "")}`].filter(Boolean).join(" · ")];
+}
+// "6 followed · Max Verstappen P2 in F1 · Elfyn Evans leads the WRC"
+function yoursLine(cards) {
+  const seen = new Set(), best = [];
+  for (const c of cards || []) {
+    if (c.kind === "team" || !c.pos || seen.has(c.name) || best.length >= 2) continue;
+    seen.add(c.name);
+    best.push(c.pos === 1 ? `${esc(c.name)} leads ${esc(BY_ID[c.series]?.short || "")}` : `${esc(c.name)} P${esc(c.pos)} in ${esc(BY_ID[c.series]?.short || "")}`);
+  }
+  return [`${follows().length} followed`, ...best].join(" · ");
+}
 async function homeView() {
   setNav("home");
   const ids = enabledSeries();
@@ -878,38 +915,44 @@ async function homeView() {
     follows().length ? fast("/api/cards").catch(() => []) : [], fast(paddockPath()).catch(() => []), dakarP, first]);
   const followed = followedSeries();
   const live = sessions.filter(isLive);
-  let html = "";
   const feeds = allFeeds.filter(f => ids.includes(f.series));
-  if (feeds.length) {
-    html += `<h2>Live timing</h2><div class="card">${feeds.map(f => `<a class="item live-card" href="#/live/${f.series}">
-      <div>${chip(f.series)} <b>${esc(f.event)}</b> · ${esc(f.session)}
-      <div class="muted small">${f.lap ? `Lap ${f.lap}${f.total_laps ? `/${f.total_laps}` : ""} · ` : ""}${esc(f.track || f.status)}${f.connected ? "" : " · finished"}</div></div>
-      <span class="${f.connected ? "live" : "muted small"}">${f.connected ? "LIVE" : "Results"}</span></a>`).join("")}</div>`;
-  }
-
   const today = localDay({ start_utc: new Date().toISOString() });
   // Series between seasons get a winter card instead of leading the weekend card (headline() leaves them out too).
   const winter = winterCards(paddock), winterSet = winterIds(paddock);
   const leads = sessions.filter(s => isLive(s) || (shows(s) && !winterSet.has(s.series)));
   const hero = weekendHero(leads, followed, cards, feeds, today);
   const heroEvent = hero && weekendPick(leads, followed);
-  html = hero + html;   // the weekend leads; other series' live timing follows
   const otherLive = live.filter(s => !(heroEvent && s.series === heroEvent.series && s.event_key === heroEvent.event_key));
-  if (dakarNow) html += dakarHome(dakarNow, today);
-  if (otherLive.length) {
-    html += `<h2>Also on now</h2><div class="evcs">${eventCards(otherLive, followed)}</div>`;
-  }
-
-  if (winter.length) html += `<h2>Winter in the paddock</h2><div class="pks">${winter.map(w => paddockCard(w, today)).join("")}</div>`;
-  if (follows().length) html += `<h2>Following</h2>${heroCards(cards, heroEvent)}`;
-  html += `<div id="ts-slot">${storiesCopy ? topStories(storiesCopy, followed) : ""}</div>`;
-
   const upcoming = sessions.filter(s => !isLive(s) && shows(s) && (s.start_utc ? Date.parse(s.end_utc) > Date.now() : (s.end_day || s.day) >= today));
-  if (upcoming.length) html += filterBar(upcoming);
-  html += `<div id="upcoming">${upcomingList(upcoming, followed, today)}</div>`;
+
+  // Home in chapters (2026-12): the weekend, your drivers, big races, the paddock, then every race weekend. Each has a
+  // number, a title and a line saying what's in it; every other one sits on a band. Chapters with nothing in them
+  // aren't drawn, and numberChapters() renumbers when a slot fills later (big races, stories).
+  let n = 0;
+  const chap = (id, title, sub, body, hidden = false) => `<section class="chap-sec" id="ch-${id}"${hidden ? " hidden" : ""}>${
+    chapHead(hidden ? 0 : ++n, title, sub)}${body}</section>`;
+  let html = "";
+  const nowBody = hero
+    + (feeds.length ? `<h3 class="chap-sub">Live timing</h3><div class="card">${feeds.map(f => `<a class="item live-card" href="#/live/${f.series}">
+      <div>${chip(f.series)} <b>${esc(f.event)}</b> · ${esc(f.session)}
+      <div class="muted small">${f.lap ? `Lap ${f.lap}${f.total_laps ? `/${f.total_laps}` : ""} · ` : ""}${esc(f.track || f.status)}${f.connected ? "" : " · finished"}</div></div>
+      <span class="${f.connected ? "live" : "muted small"}">${f.connected ? "LIVE" : "Results"}</span></a>`).join("")}</div>` : "")
+    + (dakarNow ? dakarHome(dakarNow, today) : "")
+    + (otherLive.length ? `<h3 class="chap-sub">Also on now</h3><div class="evcs">${eventCards(otherLive, followed)}</div>` : "");
+  if (nowBody) html += chap("now", ...weekendChapter(heroEvent, leads, cards, today), nowBody);
+  if (follows().length) html += chap("yours", "Your drivers", yoursLine(cards), heroCards(cards, heroEvent)
+    + `<div id="ts-mine">${storiesCopy ? topStories(storiesCopy, followed, "mine") : ""}</div>`);
+  html += chap("big", "Big races", `The races everyone tunes in for · <a href="#/big">All ›</a>`, `<div id="big-slot">${BIG_HTML}</div>`, !BIG_HTML);
+  const rest = storiesCopy ? topStories(storiesCopy, followed, "rest") : "";
+  const moves = winter.reduce((t, w) => t + w.moves.length, 0);
+  html += chap("paddock", "Around the paddock", winter.length ? `${winter.length} series between seasons${moves ? ` · ${moves} ${moves === 1 ? "move" : "moves"} in the news` : ""}` : "Stories from every series",
+    (winter.length ? `<div class="pks">${winter.map(w => paddockCard(w, today)).join("")}</div>` : "") + `<div id="ts-slot">${rest}</div>`, !winter.length && !rest);
+  html += chap("upcoming", "Upcoming", "Every race weekend, in your time", (upcoming.length ? filterBar(upcoming) : "")
+    + `<div id="upcoming">${upcomingList(upcoming, followed, today)}</div>`);
   // The get-the-app / alerts banner never holds the page up (checking alerts can wait up to 2 s for the service
   // worker): the slot shows the last answer at once and updates when the check is done.
   paint(`<div id="getapp-slot">${bannerHtml(BANNER)}</div>` + (wrappedBanner() || newBanner()) + html);
+  numberChapters();
   getAppBanner().catch(() => "").then(b => {
     if (local("getappHidden", false)) b = "";   // dismissed while the check was waiting on the service worker
     const slot = view.querySelector("#getapp-slot");
@@ -917,7 +960,21 @@ async function homeView() {
     BANNER = b;
     if (slot) slot.innerHTML = bannerHtml(b);
   });
-  if (!storiesCopy) fast(newsPath()).catch(() => []).then(list => { const slot = view.querySelector("#ts-slot"); if (slot && !slot.childElementCount) slot.innerHTML = topStories(list, followed); });
+  const hadBig = GET_CACHE.has("/api/bigraces");   // first time: Upcoming's "Big race" tags need one quiet redraw
+  fast("/api/bigraces").then(list => list.length ? big().then(m => m.homeCards(bigCtx(), list, today, dakarNow ? ["dakar"] : [])) : "").catch(() => "").then(h => {
+    const slot = view.querySelector("#big-slot");
+    BIG_HTML = h;
+    if (slot && slot.innerHTML !== h) { slot.innerHTML = h; slot.closest(".chap-sec").hidden = !h; numberChapters(); }
+    if (!hadBig && h && slot && (location.hash || "#/") === "#/") route(true);
+  });
+  if (!storiesCopy) fast(newsPath()).catch(() => []).then(list => {
+    const mine = view.querySelector("#ts-mine"), slot = view.querySelector("#ts-slot");
+    if (mine && !mine.childElementCount) mine.innerHTML = topStories(list, followed, "mine");
+    if (slot && !slot.childElementCount) {
+      slot.innerHTML = topStories(list, followed, "rest");
+      if (slot.childElementCount) { slot.closest(".chap-sec").hidden = false; numberChapters(); }
+    }
+  });
   const on = listen();
   view.addEventListener("click", e => {
     const t = e.target, dismiss = t.closest("[data-dismiss]"), card = t.closest(".hero[data-href], .frow[data-href]");
@@ -1106,6 +1163,12 @@ function watchLine(e, same = null) {
   return `<div class="mtg-watch">${badge(lead.w)}${others.length ? `<span class="mtg-wfor">${esc(others.join(" · "))}</span>` : ""}</div>`;
 }
 
+let bigKeysFrom = null, bigKeys = new Set();
+const isBigRace = (series, key) => {
+  const list = GET_CACHE.get("/api/bigraces")?.data;
+  if (list !== bigKeysFrom) { bigKeysFrom = list; bigKeys = new Set((list || []).flatMap(r => [r, ...r.also].map(x => `${x.series}/${x.event_key}`))); }
+  return bigKeys.has(`${series}/${key}`);
+};
 function meetingCard(m) {
   const [main, ...rest] = m.events, s0 = main.s0;
   const name = e => e.s0.event_key ? `<a class="ev-link" href="#/event/${e.series}/${encodeURIComponent(e.s0.event_key)}">${esc(e.s0.event_name)}</a>` : esc(e.s0.event_name);
@@ -1117,7 +1180,7 @@ function meetingCard(m) {
   const twin = e => dayLines(e) === dayLines(main) && !watchLine(e, mainWatch);
   const twins = rest.filter(twin), subs = rest.filter(e => !twin(e));
   return `<div class="card mtg${m.followed ? " followed" : ""}">
-    <div class="mtg-head"><div class="mtg-title"><div class="ev">${chip(main.series)} ${name(main)}</div>
+    <div class="mtg-head"><div class="mtg-title"><div class="ev">${chip(main.series)} ${name(main)}${isBigRace(main.series, s0.event_key) ? ` <a class="tag big-tag" href="#/big">Big race</a>` : ""}</div>
       <div class="muted small">${place}${tix ? `${place ? " · " : ""}<a class="tag tix" href="${esc(tix.url)}" target="_blank" rel="noopener" title="${esc(tix.label)}">Tickets ↗</a>` : ""}</div></div>
       ${m.next ? `<span class="mtg-in">${esc(untilShort(m.next.start_utc))}</span>` : ""}</div>
     <div class="mtg-main">${dayLines(main)}${twins.length ? `<div class="mtg-also"><span class="muted">Also on track</span>${twins.map(e => chip(e.series)).join("")}</div>` : ""}${watchLine(main)}</div>
@@ -1324,6 +1387,7 @@ async function eventView(id, key) {
     <h1>${chip(id)} ${esc(e.name)}</h1>
     <p class="muted event-meta">${placeLine(e.venue, e.name, e.place, e.country)} · ${esc(dates)} · Round ${e.round} of ${e.rounds}</p>
     ${buttons ? `<div class="series-links">${buttons}</div>` : ""}
+    ${e.big ? `<div id="big-band"></div>` : ""}
     ${e.weekend.length ? `<p class="small">Also racing here: ${e.weekend.map(w =>
       `<a href="#/event/${w.series}/${encodeURIComponent(w.key)}">${chip(w.series)}</a>`).join(" ")}</p>` : ""}
     ${yours.length ? `<h2>Your drivers</h2><div class="card standings">${yours.map(driverRow).join("")}</div>` : ""}
@@ -1342,6 +1406,7 @@ async function eventView(id, key) {
       <details class="card entry-list"${e.drivers.length <= 30 ? " open" : ""}><summary class="small muted">${e.entry_list
         ? "Everyone entered for this event" : "The series' regular drivers; this event has no separate entry list"}</summary>
         <div class="standings">${e.drivers.map(driverRow).join("")}</div></details>` : ""}`;
+  if (e.big) big().then(m => { const b = view.querySelector("#big-band"); if (b) b.innerHTML = m.band(bigCtx(), e.big, today); }).catch(() => {});
   const on = listen();
   wireClassPicker(() => eventView(id, key), on);
   wireDakar(() => eventView(id, key), on);
@@ -2437,7 +2502,7 @@ async function showNotifications(box) {
 
 const ALERT_KINDS = [["start", "Race and sprint starts (with where to watch)"], ["cautions", "Cautions, safety cars and red flags"],
   ["incidents", "Your drivers: incidents, penalties, retirements, taking the lead"], ["results", "Results, with where your drivers finished"],
-  ["news", "News about your drivers and teams"]];
+  ["news", "News about your drivers and teams"], ["big", "Big races: your drivers entered for one, and the day before"]];
 
 function alertToggles() {
   const n = store.get("notify", {});
@@ -2579,6 +2644,12 @@ const ago = iso => {
 // Admin (owner only) and Season Wrapped (open from Dec 24) load on demand: nobody else's first visit downloads them.
 const adminView = () => import("./admin.js?v=1").then(m => m.render({ ME, api, esc, ago, view, setNav, backLink }));
 const wrappedView = () => import("./wrapped.js?v=1").then(m => m.render({ fast, esc, view, backLink, showLoading, BY_ID }));
+// Big races (web/big.js, on demand): Home's cards, the event page's band and #/big. BIG_HTML keeps Home's last cards so
+// a redraw doesn't blink them.
+let bigMod = null, BIG_HTML = "";
+const big = () => bigMod ||= import("./big.js?v=1");
+const bigCtx = () => ({ esc, chip, BY_ID, isFollowed, localDay, spanLabel, daysBetween, ago, fast, view, backLink, setNav });
+const bigView = () => big().then(m => m.render(bigCtx()));
 
 // ---- router -------------------------------------------------------------------
 // ---- Bug reports ------------------------------------------------------------------------------
@@ -2598,17 +2669,6 @@ function screenText() {
     + (isStandalone() ? " · home-screen app" : "");
 }
 
-function deviceLabel() {
-  const ua = navigator.userAgent;
-  const os = { ios: /iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "iPad" : "iPhone",
-    "ios-other": "iPhone", android: "Android", desktop: /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Computer" }[device()];
-  const browser = /EdgiOS|Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox"
-    : /Safari\//.test(ua) ? "Safari" : "browser";
-  const e = screenEdges(), edges = e.left || e.right ? ` · sides ${e.left}/${e.right}` : "";
-  return `${os} · ${browser}${isStandalone() ? " · home-screen app" : ""} · ${window.innerWidth}px wide${edges}`;
-}
-
-const REPORT_STATE = { open: ["Open", ""], fixed: ["Fixed", "ok"], closed: ["Closed", "warn"] };
 async function postJSON(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
   if (PI_DOWN(r.status)) goOffline();
@@ -2616,77 +2676,11 @@ async function postJSON(path, body) {
   if (!r.ok) { const err = new Error(`${path}: ${r.status}`); err.detail = data.detail; throw err; }
   return data;
 }
-function reportList(reports) {
-  if (!reports.length) return "";
-  return `<div class="card">${reports.map(r => {
-    const [label, cls] = REPORT_STATE[r.state] || REPORT_STATE.open;
-    return `<a class="report-row" href="${esc(r.url || "#")}" target="_blank" rel="noopener">
-      <span class="report-head"><span class="pill ${cls}">${label}</span><b>${esc(r.title)}</b></span>
-      <span class="muted small">${r.kind === "idea" ? "Idea" : "Bug"} #${r.issue} · sent ${esc(new Date(r.created).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</span>
-      ${r.reply ? `<span class="report-reply small"><b>Reply:</b> ${esc(r.reply.length > 280 ? r.reply.slice(0, 279) + "…" : r.reply)}</span>` : ""}
-    </a>`;
-  }).join("")}</div>`;
-}
-
-async function showMyReports(boxId) {
-  const box = document.getElementById(boxId);
-  if (!box) return;
-  const d = await api("/api/bugs").catch(() => null);
-  if (!d) { box.innerHTML = ""; return; }
-  box.innerHTML = d.reports.length ? `<h2>Your reports</h2>${reportList(d.reports)}<p class="small muted help">Tap one to see it on GitHub. It says Fixed once it's been sorted out.</p>` : "";
-}
-
-function reportView(kind = "bug") {
-  setNav("");
-  const page = reportFrom;
-  view.innerHTML = `
-    ${backLink(reportFrom || "#/")}<h1>Report a problem</h1>
-    <div class="tabs" role="group" aria-label="Kind">
-      <a href="#/report" data-kind="bug" class="${kind === "bug" ? "active" : ""}">Something's wrong</a>
-      <a href="#/report" data-kind="idea" class="${kind === "idea" ? "active" : ""}">I have an idea</a>
-    </div>
-    <div class="card pad16">
-      <textarea id="bugtext" class="field bugtext" rows="7" maxlength="4000" placeholder="${kind === "idea"
-        ? "What would make the app better?" : "What happened, and what did you expect instead? Which series, race or driver, if it's about one."}"></textarea>
-      <p class="small muted help" style="margin-top:10px">Sent with it: the page you were on (<code>${esc(page)}</code>), ${esc(deviceLabel())}, and the app version. Not your name or email.</p>
-      <p class="small muted help"><b>Reports are posted publicly on GitHub</b>, so leave out anything private.</p>
-      <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">
-        <button class="btn primary" id="bugsend">Send</button><a href="${esc(page)}" class="small">Cancel</a>
-      </div>
-      <p class="small muted help" id="bugmsg" role="status"></p>
-    </div>
-    <div id="myreports"></div>`;
-  view.querySelectorAll("[data-kind]").forEach(b => b.addEventListener("click", ev => {
-    ev.preventDefault();
-    const text = document.getElementById("bugtext").value;
-    reportView(b.dataset.kind);
-    document.getElementById("bugtext").value = text;
-  }));
-  const msg = t => { document.getElementById("bugmsg").textContent = t; };
-  document.getElementById("bugsend").addEventListener("click", async e => {
-    const text = document.getElementById("bugtext").value.trim();
-    if (text.length < 10) { msg("Tell us a bit more (at least a sentence)."); return; }
-    e.target.disabled = true;
-    msg("Sending…");
-    try {
-      const r = await postJSON("/api/bug", { kind, text, page, device: deviceLabel() });
-      if (r.link) {  // this install isn't connected to GitHub: hand over GitHub's own form, filled in
-        window.open(r.link, "_blank", "noopener");
-        msg("Opened GitHub's form in a new tab (you'll need a GitHub account there).");
-        e.target.disabled = false;
-        return;
-      }
-      view.innerHTML = `<h1>Thanks!</h1>
-        <div class="card pad16"><p style="margin-top:0">It's in as <a href="${esc(r.url)}" target="_blank" rel="noopener">#${r.issue}: ${esc(r.title)}</a>.</p>
-        <p class="small muted help">You can follow it under <a href="#/settings">Settings → Your reports</a>; it says Fixed once it's been sorted out.</p>
-        <div style="margin-top:12px"><a class="btn primary" href="${esc(page)}">Back to where I was</a></div></div>`;
-    } catch (err) {
-      msg(err.detail || "Couldn't send it. Check your connection and try again.");
-      e.target.disabled = false;
-    }
-  });
-  showMyReports("myreports");
-}
+// The report page and Settings > Your reports (web/report.js, on demand).
+const reportCtx = () => ({ esc, api, backLink, setNav, postJSON, view, device, isStandalone, screenEdges, reportFrom });
+const reportMod = () => import("./report.js?v=1");
+const reportView = kind => reportMod().then(m => m.reportView(reportCtx(), kind));
+const showMyReports = boxId => reportMod().then(m => m.showMyReports(reportCtx(), boxId)).catch(() => {});
 
 // Compare two drivers (web/compare.js, loaded on demand).
 async function compareView(a, b) {
@@ -2743,7 +2737,7 @@ async function prefetch() {
   const ids = enabledSeries();
   const sid = store.get("standingsSeries") || SERIES.find(x => x.has_standings && ids.includes(x.id))?.id;
   const paths = [`/api/sessions?series=${ids.join(",")}`, newsPath(), wirePath(wireState()),
-    ...(sid ? [`/api/series/${sid}/standings`] : []), ...(follows().length ? ["/api/cards"] : []), paddockPath(), "/api/entries"];
+    ...(sid ? [`/api/series/${sid}/standings`] : []), ...(follows().length ? ["/api/cards"] : []), paddockPath(), "/api/entries", "/api/bigraces"];
   for (const path of paths) {
     if (document.hidden) return;
     const hit = GET_CACHE.get(path);
@@ -2756,7 +2750,7 @@ setInterval(() => { if (!document.hidden) prefetch(); }, 90000);
 // Page views for /admin: counted per page pattern on the phone, sent in batches (sendBeacon: never in a page's way).
 // Anonymous on the server; the owner's own views aren't counted. Patterns follow route()'s matches below.
 const VIEWS = {};
-const VIEW_PLAIN = new Set(["/report", "/wire", "/new", "/app", "/series", "/settings", "/settings/near", "/standings", "/picks", "/search"]);
+const VIEW_PLAIN = new Set(["/report", "/big", "/wire", "/new", "/app", "/series", "/settings", "/settings/near", "/standings", "/picks", "/search"]);
 const VIEW_DEEP = [[/^\/series\/[\w-]+(?:\/\w+)?$/, "series/:id"], [/^\/live\/[\w-]+$/, "live/:series"],
   [/^\/driver\/.+$/, "driver/:name"], [/^\/team\/.+$/, "team/:name"], [/^\/story\/[\w-]+\/.+$/, "story/:id"],
   [/^\/event\/[\w-]+\/.+$/, "event/:id"], [/^\/track\/[\w-]+$/, "track/:id"],
@@ -2838,6 +2832,7 @@ async function route(quiet = false) {
     else if (hash === "/wire") await wireView();
     else if (hash === "/new") whatsNewView();
     else if (hash === "/wrapped") await wrappedView();
+    else if (hash === "/big") await bigView();
     else if (hash === "/search") await searchView();
     else if (cmp) await compareView(decodeURIComponent(cmp[1]), cmp[2] ? decodeURIComponent(cmp[2]) : "");
     else if (hash === "/app") appView();

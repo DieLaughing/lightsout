@@ -830,6 +830,7 @@ details.more-odds > summary { padding: 8px 12px; border-top: 1px solid var(--bor
 .mtg .place-link:hover { text-decoration: underline; }
 .mtg .tag.tix { padding: 0; background: none; border: 0; color: var(--muted); font-weight: 500; }
 .mtg .tag.tix:hover { color: var(--text); }
+.mtg .tag.big-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); vertical-align: 2px; }
 .mtg .badge b { background: none !important; padding: 0; letter-spacing: .07em; }
 .mtg-watch { align-items: baseline; gap: 4px 12px; margin-top: 4px; }
 .mtg-subhead { font-weight: 600; }
@@ -992,16 +993,37 @@ html.gantry-open, html.gantry-open body { overflow: hidden; }
    card puts its countdown beside the timeline (about half the height), and the paddock, Following and Upcoming cards
    flow into as many columns as fit. Only Home: it's the page with #upcoming; every other page keeps 760 px. ---- */
 @media (pointer: fine) and (min-width: 1000px) {
-  main:has(> #upcoming) { max-width: calc(1240px + var(--sl) + var(--sr)); }
-  main:has(> #upcoming) .wk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: 40px; padding: 18px 22px 16px; }
-  main:has(> #upcoming) .wk > * { grid-column: 1; }
-  main:has(> #upcoming) .wk > .wk-line { grid-column: 2; grid-row: 1 / span 6; align-self: center; margin: 0; }
-  main:has(> #upcoming) .wk-count b { font-size: 60px; }
-  main:has(> #upcoming) .wk-foot { align-self: end; }
-  main:has(> #upcoming) .wk-react { margin-left: 0; }
-  main:has(> #upcoming) .pks { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
-  main:has(> #upcoming) .pks .pk:last-child:nth-child(odd) { grid-column: auto; }
-  main:has(> #upcoming) .heroes { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
-  main:has(> #upcoming) .heroes.odd > .hero:first-child { grid-column: auto; }
-  main:has(> #upcoming) .evcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
+  main:has(#upcoming) { max-width: calc(1240px + var(--sl) + var(--sr)); }
+  main:has(#upcoming) .wk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: 40px; padding: 18px 22px 16px; }
+  main:has(#upcoming) .wk > * { grid-column: 1; }
+  main:has(#upcoming) .wk > .wk-line { grid-column: 2; grid-row: 1 / span 6; align-self: center; margin: 0; }
+  main:has(#upcoming) .wk-count b { font-size: 60px; }
+  main:has(#upcoming) .wk-foot { align-self: end; }
+  main:has(#upcoming) .wk-react { margin-left: 0; }
+  main:has(#upcoming) .pks { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  main:has(#upcoming) .pks .pk:last-child:nth-child(odd) { grid-column: auto; }
+  main:has(#upcoming) .heroes { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  main:has(#upcoming) .heroes.odd > .hero:first-child { grid-column: auto; }
+  main:has(#upcoming) .evcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
+}
+
+/* ---- Home in chapters (2026-12): numbered, titled, a line on what's inside; every other one on a full-width band ---- */
+:root { --band: #eceef2; }
+@media (prefers-color-scheme: dark) { :root { --band: #14171c; } }
+.chap-sec { margin-top: 30px; }
+.chap-sec:first-of-type { margin-top: 6px; }
+.chap-sec.band { background: var(--band); box-shadow: 0 0 0 100vmax var(--band); clip-path: inset(0 -100vmax); padding: 22px 0 26px; margin: 34px 0; }
+.chap { display: flex; align-items: flex-end; gap: 6px 14px; padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.chap-n { font-size: 13px; font-weight: 800; color: var(--accent); letter-spacing: .08em; padding-bottom: 4px; font-variant-numeric: tabular-nums; }
+h2.chap-t { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; text-transform: none; color: var(--text); }
+.chap-s { margin-left: auto; font-size: 14px; color: var(--muted); padding-bottom: 3px; text-align: right; }
+.chap-s a { color: var(--text); font-weight: 600; text-decoration: none; }
+.chap-sub { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 20px 0 8px; }
+.chap > .chap-sub, .h2row > .chap-sub { margin: 0; }
+.chap-sec .h2row { margin: 20px 0 8px; }
+@media (max-width: 640px) {
+  .chap { flex-wrap: wrap; }
+  .chap-n { width: 100%; padding: 0; }
+  h2.chap-t { font-size: 23px; }
+  .chap-s { margin-left: 0; width: 100%; text-align: left; font-size: 13.5px; }
 }

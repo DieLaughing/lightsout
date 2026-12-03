@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import access, bugs, adapters, alerts, changes, colors, dakar, f1a, follow, ics, news, odds, paddock, picks, places, profiles, refresh, slow, tickets, today, usage, watch, weather, wrapped
+from . import access, bugs, adapters, alerts, bigraces, changes, colors, dakar, f1a, follow, ics, news, odds, paddock, picks, places, profiles, refresh, slow, tickets, today, usage, watch, weather, wrapped
 from .db import Store
 from .live.hub import LiveHub
 from .push import Pusher
@@ -70,8 +70,9 @@ async def news_loop() -> None:
             fresh = store.add_news(items)
             try:   # the first run also files what's already stored; a failure here never holds up news alerts
                 paddock.remember(store, items + (store.news() if first else []))
+                bigraces.remember(store, items + (store.news() if first else []))
             except Exception:
-                log.exception("paddock moves error")
+                log.exception("paddock moves / big race news error")
             failing = [u for u, err in status.items() if err]
             store.record_run("news", not failing or len(failing) < len(status),
                              error="; ".join(f"{u}: {status[u]}" for u in failing)[:500] or None, counts=(len(fresh), len(items)))
@@ -90,6 +91,7 @@ async def starts_loop() -> None:
         try:
             await alerter.check_starts()
             await alerter.on_wrapped()   # Season Wrapped's one push, 9 AM on Dec 24 (a date check otherwise)
+            await alerter.on_bigraces()  # a followed driver entered for a big race; the day before one with them in it
         except Exception:
             log.exception("start alerts error")
         await asyncio.sleep(60)
@@ -329,7 +331,7 @@ RENOTIFY_AFTER = timedelta(hours=12)   # pressing Request twice doesn't ping the
 # Built and compressed once, reused for READY_TTL; live timing is never kept.
 READY_TTL = 30.0
 READY_PATHS = ("/api/series", "/api/sessions", "/api/names", "/api/entries", "/api/event/", "/api/stories/", "/api/track",
-               "/api/person/", "/api/wire", "/api/changes", "/api/paddock", "/api/dakar")  # not /api/live, /api/events/, /api/story/: those move during races
+               "/api/person/", "/api/wire", "/api/changes", "/api/paddock", "/api/dakar", "/api/bigraces")  # not /api/live, /api/events/, /api/story/: those move during races
 _ready: dict[tuple, tuple] = {}
 
 
@@ -783,7 +785,14 @@ def _card(name: str, sid: str, table: dict) -> dict | None:
 @app.get("/api/paddock")
 def paddock_winter(series: str = ""):
     """Home's off-season cards ("Winter in the paddock") for the series asked for that are between seasons."""
-    return paddock.winter(store, [s for s in series.split(",") if s in BY_ID])
+    return paddock.winter(store, list(dict.fromkeys(s for s in series.split(",") if s in BY_ID)))   # each series once
+
+
+@app.get("/api/bigraces")
+def big_races():
+    """The big one-off races (data/bigraces.yaml): each one's next edition and the drivers dropping in from other kinds
+    of racing (bigraces.py)."""
+    return bigraces.summary(store)
 
 
 @app.get("/api/dakar")
@@ -886,6 +895,7 @@ def event_page(series_id: str, event_key: str):
         if (ev.get("end_day") or ev.get("start_day") or "") >= _iso(datetime.now(timezone.utc))[:10]:
             ev["watch_list"] = f1a.watch(store, ev, weather.place_for(ev.get("venue"), ev.get("name")))
     ev["odds"] = odds.for_event(series_id, ev.get("start_day"), ev.get("end_day"))
+    ev["big"] = bigraces.for_event(store, series_id, event_key)
     if series_id == dakar.SERIES and "dakar" in ev["name"].lower():
         d = dakar.summary(store)
         ev["dakar"] = d if d and d["event_key"] == event_key else None
