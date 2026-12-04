@@ -371,6 +371,10 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   after each standings save (and on GET /api/pickem) when the standings' last_event matches the race (loose name/venue
   match) and was saved after the start; re-scored for 7 days (NASCAR official results replace unofficial). Tables per
   series per season. Names = settings.nickname or the email's first part (friend_names()); emails never sent.
+  The lock is drawn as a padlock (LOCK_ICON in web/app.js, a copy in web/wrapped.js). Table rows carry lock_pts (what
+  locks added: 1 per right lock) and lock_w/lock_l, so Pts = duels right + lock bonus + podium; the lock column shows once
+  someone in the table has locked, with a "Pts = ..." line under it. A scored race says how your points add up (raceSum)
+  and a scored locked duel says what the lock did.
 - Bug reports (#/report, footer link on every page, Settings > Your reports): lightsout/bugs.py files anonymous GitHub
   issues (labels from-app + bug|enhancement + needs-triage; @mentions broken; page/device/version table) with LIGHTSOUT_GITHUB_TOKEN
   (fine-grained, Issues read/write); bug_report table keeps who sent what; /api/bugs refreshes state + the

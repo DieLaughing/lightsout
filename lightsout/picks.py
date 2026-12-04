@@ -325,7 +325,7 @@ def view(store, email: str, sl: dict, names: dict[str, str], now: datetime | Non
 def board(store, series: str, season: int, names: dict[str, str], email: str) -> dict:
     """The season table for one series, plus the last scored race."""
     rows = [dict(r) for r in store.conn.execute(
-        "SELECT p.email, p.event_key, p.kind, p.outcome, p.points, r.start, r.name AS race FROM race_pick p "
+        "SELECT p.email, p.event_key, p.kind, p.lock, p.outcome, p.points, r.start, r.name AS race FROM race_pick p "
         "JOIN pick_race r ON r.series=p.series AND r.event_key=p.event_key "
         "WHERE p.series=? AND r.season=? AND p.outcome IS NOT NULL", (series, season))]
     rows = [r for r in rows if r["email"] in names]
@@ -334,12 +334,15 @@ def board(store, series: str, season: int, names: dict[str, str], email: str) ->
         people: dict[str, dict] = {}
         for r in picked:
             p = people.setdefault(r["email"], {"name": names[r["email"]], "me": r["email"] == email,
-                                               "pts": 0, "w": 0, "l": 0, "podium": 0})
+                                               "pts": 0, "w": 0, "l": 0, "podium": 0, "lock_pts": 0, "lock_w": 0, "lock_l": 0})
             p["pts"] += r["points"] or 0
             if r["kind"] == "podium":
                 p["podium"] += r["points"] or 0
             elif r["outcome"] in ("won", "lost"):
                 p["w" if r["outcome"] == "won" else "l"] += 1
+                if r["lock"]:   # a right lock is 2, so it adds 1 on top: pts = w + lock_pts + podium
+                    p["lock_w" if r["outcome"] == "won" else "lock_l"] += 1
+                    p["lock_pts"] += 1 if r["outcome"] == "won" else 0
         return sorted(people.values(), key=lambda p: (-p["pts"], -p["w"], p["l"], p["name"].lower()))
 
     last = max(rows, key=lambda r: r["start"], default=None)

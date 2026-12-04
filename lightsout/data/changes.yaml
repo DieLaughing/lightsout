@@ -9,6 +9,12 @@
   text: "Your racing year on one card, made to screenshot: your Pick'em points, duels and locks, your best call, where you finished, your best Reaction test start and the champions of the series you follow. It stays in Settings after the holidays."
   link: "#/wrapped"
 
+- date: 2026-12-04
+  kind: improved
+  title: "Pick'em: the lock is a padlock now, and your points add up on screen"
+  text: "Your lock used to be a star, which didn't match its name. It's a padlock now. Once a race is scored, your locked duel says what the lock did (\"1 × 2 = 2 points\", or that it missed for 0), and your race total is broken down: points from duels, from your lock and from the podium. The tables have a new padlock column with the extra points each person's locks have earned and how many were right, and a line under them shows how it adds up. A wrong lock is 0, same as any wrong pick, so it never costs you anything."
+  link: "#/picks"
+
 - date: 2026-12-03
   kind: improved
   title: "You'll know when a source stops updating"

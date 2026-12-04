@@ -113,4 +113,7 @@ def test_pick_lock_podium_and_grading(store):
     assert after["podium"]["points"] == [1, 1, None]   # B and A both on the podium, neither in the exact spot
     table = picks.board(store, "f1", 2026, names, "me@x")["table"]
     assert table[0]["name"] == "Me" and table[0]["podium"] == 2
-    assert table[1] == {"name": "Pal", "me": False, "pts": 0, "w": 0, "l": 1, "podium": 0}
+    assert table[1] == {"name": "Pal", "me": False, "pts": 0, "w": 0, "l": 1, "podium": 0, "lock_pts": 0, "lock_w": 0, "lock_l": 0}
+    assert all(r["pts"] == r["w"] + r["lock_pts"] + r["podium"] for r in table)   # the columns add up
+    me = table[0]   # one lock played (moved to duel 1), scored either way; a right one adds exactly 1
+    assert me["lock_w"] + me["lock_l"] == 1 and me["lock_pts"] == me["lock_w"]

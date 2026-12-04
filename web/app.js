@@ -1849,13 +1849,20 @@ async function settingsView() {
 }
 
 // ---- Pick'em ----------------------------------------------------------------------------------
-// Per race: five Duels (pick who finishes ahead; ★ = your lock, 2 points or nothing) and a Podium call (1 point per
+// Per race: five Duels (pick who finishes ahead; padlock = your lock, 2 points or nothing) and a Podium call (1 point per
 // driver who makes the podium, 2 for the exact spot). Picks close at lights out, when friends' picks appear.
 // One table per series. Server side: lightsout/picks.py.
 const PICK_SERIES = ["f1", "cup", "indycar", "w2rc"];   // w2rc = the Dakar, only while the server lists it in choices
 const pickLabel = id => id === "w2rc" ? "DAKAR" : BY_ID[id].short;
 const raceWhen = iso => new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const finishText = f => f == null ? "" : /^\d+$/.test(f) ? `Finished P${f}` : f === "R" ? "Retired" : esc(f);
+
+// "3 from duels + 1 from your lock + 2 from the podium": how a scored race's points add up.
+const raceSum = sl => {
+  const right = sl.duels.filter(x => x.outcome === "won").length, lock = sl.duels.some(x => x.lock && x.outcome === "won") ? 1 : 0;
+  const pod = sl.podium.points.reduce((a, b) => a + (b || 0), 0);
+  return [`${right} from duels`, lock && `${lock} from your lock`, sl.podium.mine.some(Boolean) && `${pod} from the podium`].filter(Boolean).join(" + ");
+};
 
 async function pickemView(series, eventKey, quiet = false) {
   setNav("picks");
@@ -1907,9 +1914,10 @@ async function pickemView(series, eventKey, quiet = false) {
       return `<div class="pick-row">
         <div class="pick-line">${side(x.drivers[0])}<div class="pick-mid">vs${!closed && oddsOn() && x.drivers[0].odds?.even
           ? `<small class="even" title="DraftKings prices them exactly the same">even</small>` : ""}</div>${side(x.drivers[1])}
-          <button class="lockbtn${x.lock ? " on" : ""}" data-lock="${x.slot}" ${closed ? "disabled" : ""} aria-pressed="${x.lock}" title="Lock: 2 points if right, nothing if wrong">★</button></div>
-        ${x.outcome === "void" ? `<div class="pick-friends">No winner (one didn't start, or both retired): doesn't count.</div>` : ""}
-        ${closed && friends.length ? `<div class="pick-friends">${friends.map(p => `${esc(p.name)}: ${esc(p.pick.split(" ").slice(-1)[0])}${p.lock ? " ★" : ""}`).join(" · ")}</div>`
+          <button class="lockbtn${x.lock ? " on" : ""}" data-lock="${x.slot}" ${closed ? "disabled" : ""} aria-pressed="${x.lock}" title="Lock: 2 points if right, nothing if wrong" aria-label="Lock">${LOCK_ICON}</button></div>
+        ${x.outcome === "void" ? `<div class="pick-friends">No winner (one didn't start, or both retired): doesn't count.</div>`
+          : x.lock && x.outcome ? `<div class="pick-friends">${LOCK_ICON} ${x.outcome === "won" ? "Your lock hit: 1 × 2 = <b>2 points</b>." : "Your lock missed: 0 points, same as any wrong pick."}</div>` : ""}
+        ${closed && friends.length ? `<div class="pick-friends">${friends.map(p => `${esc(p.name)}: ${esc(p.pick.split(" ").slice(-1)[0])}${p.lock ? ` ${LOCK_ICON}` : ""}`).join(" · ")}</div>`
           : !closed && others > 0 ? `<div class="pick-friends">${others} friend${others > 1 ? "s have" : " has"} picked</div>` : ""}
       </div>`;
     }).join("");
@@ -1931,7 +1939,7 @@ async function pickemView(series, eventKey, quiet = false) {
         ${closed && podFriends.length ? `<p class="small muted" style="margin:8px 0 0">${podFriends.map(p => `${esc(p.name)}: ${p.picks.map(n => n ? esc(n.split(" ").slice(-1)[0]) : "–").join(", ")}`).join("<br>")}</p>`
           : !closed && P.count ? `<p class="small muted" style="margin:8px 0 0">${P.count} friend${P.count > 1 ? "s have" : " has"} called the podium</p>` : ""}
       </div>
-      ${sl.graded && myPts.length ? `<p class="small"><b>You scored ${myPts.reduce((a, b) => a + b, 0)}</b> this race.</p>` : ""}
+      ${sl.graded && myPts.length ? `<p class="small"><b>You scored ${myPts.reduce((a, b) => a + b, 0)}</b> this race: ${raceSum(sl)}.</p>` : ""}
       <p class="small muted" id="pickmsg" role="status"></p>`;
     bindPicks = on => {
       const msg = t => { const m = document.getElementById("pickmsg"); if (m) m.textContent = t; };
@@ -1959,13 +1967,20 @@ async function pickemView(series, eventKey, quiet = false) {
     };
   }
 
-  const table = list => list?.length ? `<div class="card"><table class="board"><tr><th></th><th>Name</th><th>Pts</th><th>Duels</th><th>Podium</th></tr>
-    ${list.map((p, i) => `<tr class="${p.me ? "me" : ""}"><td class="muted">${i + 1}</td><td>${esc(p.name)}${p.me ? " (you)" : ""}</td><td><b>${p.pts}</b></td><td>${p.w}–${p.l}</td><td>${p.podium}</td></tr>`).join("")}</table></div>`
-    : `<div class="card"><div class="empty">No scored races yet this season.</div></div>`;
+  // Pts = duels right + what locks added + podium points, so the columns add up. The lock column shows once anyone in the
+  // table has played a lock: "+3" with locks right/played under it.
+  const table = list => {
+    if (!list?.length) return `<div class="card"><div class="empty">No scored races yet this season.</div></div>`;
+    const locks = list.some(p => p.lock_w + p.lock_l);
+    const lockCell = p => `<td class="lockcol">${p.lock_w + p.lock_l ? `+${p.lock_pts}<small>${p.lock_w}/${p.lock_w + p.lock_l}</small>` : `<span class="muted">–</span>`}</td>`;
+    return `<div class="card"><table class="board"><tr><th></th><th>Name</th><th>Pts</th><th>Duels</th>${locks ? `<th class="ico" title="Lock bonus: what locks added" aria-label="Lock bonus">${LOCK_ICON}</th>` : ""}<th>Podium</th></tr>
+    ${list.map((p, i) => `<tr class="${p.me ? "me" : ""}"><td class="muted">${i + 1}</td><td>${esc(p.name)}${p.me ? " (you)" : ""}</td><td><b>${p.pts}</b></td><td>${p.w}–${p.l}</td>${locks ? lockCell(p) : ""}<td>${p.podium}</td></tr>`).join("")}</table>
+    <p class="board-sum">Pts = 1 per duel right${locks ? ` + ${LOCK_ICON} lock bonus (under it: locks right/played)` : ""} + podium points</p></div>`;
+  };
   const b = d.board;
   paint(`${head}<div class="swap">${racebar}
     ${status ? `<div class="pick-status">${status}</div>` : ""}
-    <p class="help small muted">Tap who finishes ahead in each duel: <b>1 point</b> each. Tap ★ on one duel to make it your lock, worth <b>2</b> (nothing if it's wrong). Call the podium too: <b>1 point</b> for each driver who makes it, <b>2</b> for the exact spot. Picks close at lights out.</p>
+    <p class="help small muted">Tap who finishes ahead in each duel: <b>1 point</b> each. <b>${LOCK_ICON} Lock:</b> tap the padlock on the one duel you're surest of. If it's right it counts <b>double</b> (2 points); if it's wrong it's 0, same as any miss, so it never costs you anything. Call the podium too: <b>1 point</b> for each driver who makes it, <b>2</b> for the exact spot. Picks close at lights out.</p>
     ${body}
     ${b?.last ? `<h2>Last scored race · ${esc(b.last.race)}</h2>${table(b.last.table)}` : ""}
     <h2>${esc(BY_ID[series].short)} season ${esc(b?.season ?? "")}</h2>${table(b?.table)}
@@ -2458,6 +2473,8 @@ function device() {
   return /Android/.test(ua) ? "android" : "desktop";
 }
 const SHARE_ICON = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+// The Pick'em lock: a padlock in currentColor, sized to the text around it (web/wrapped.js has a copy).
+const LOCK_ICON = `<svg class="lk-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="11" rx="2.5" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 const DOTS_ICON = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg>`;
 const b64ToBytes = b64 => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - b64.length % 4) % 4)), c => c.charCodeAt(0));
 
@@ -2656,7 +2673,7 @@ const ago = iso => {
 
 // Admin (owner only) and Season Wrapped (open from Dec 24) load on demand: nobody else's first visit downloads them.
 const adminView = () => import("./admin.js?v=1").then(m => m.render({ ME, api, esc, ago, view, setNav, backLink }));
-const wrappedView = () => import("./wrapped.js?v=1").then(m => m.render({ fast, esc, view, backLink, showLoading, BY_ID }));
+const wrappedView = () => import("./wrapped.js?v=2").then(m => m.render({ fast, esc, view, backLink, showLoading, BY_ID }));
 // Big races (web/big.js, on demand): Home's cards, the event page's band and #/big. BIG_HTML keeps Home's last cards so
 // a redraw doesn't blink them.
 let bigMod = null, BIG_HTML = "";

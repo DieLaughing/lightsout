@@ -1,5 +1,6 @@
 // Season Wrapped (#/wrapped, lightsout/wrapped.py): your racing year on one card made to screenshot, the rest under
 // it. Opens Dec 24 (the server says when). Loaded on demand by web/app.js wrappedView; helpers come in `ctx`.
+const LOCK = `<svg class="lk-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="11" rx="2.5" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;   // same padlock as LOCK_ICON in app.js
 export async function render(ctx) {
   const { fast, esc, view, backLink, showLoading, BY_ID } = ctx;
   showLoading("Wrapping up your season…");
@@ -20,7 +21,7 @@ export async function render(ctx) {
   const line = (k, v) => v ? `<li><span>${k}</span><b>${v}</b></li>` : "";
   const big = p ? `<b>${p.pts}</b><span>Pick'em point${p.pts === 1 ? "" : "s"} from ${p.races} race${p.races === 1 ? "" : "s"}</span>`
     : r ? `<b>${secs(r.best_ms)}s</b><span>your best start</span>` : `<b>${w.follows.length}</b><span>driver${w.follows.length === 1 ? "" : "s"} followed</span>`;
-  const tiles = [p && tile(`${p.duels.won}–${p.duels.lost}`, "duels won–lost"), p && tile(`★ ${p.locks.won}–${p.locks.lost}`, "lock record"),
+  const tiles = [p && tile(`${p.duels.won}–${p.duels.lost}`, "duels won–lost"), p && tile(`${LOCK} ${p.locks.won}–${p.locks.lost}`, "lock record"),
     p && tile(`🎯 ${p.exact}`, `exact podium spot${p.exact === 1 ? "" : "s"}`), r && tile(`${secs(r.best_ms)}s`, "best start"),
     !p && tile(`${w.follows.length}`, "followed"), !p && w.champions.length && tile(`🏆 ${w.champions.length}`, "series")].filter(Boolean).slice(0, 4);
   view.innerHTML = `${backLink("#/", "Home")}
