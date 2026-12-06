@@ -503,6 +503,16 @@ def test_motogp_classification():
     assert rows[-1].pos == "DNF" and "lap" in rows[-1].time
 
 
+def test_motogp_world_standings():
+    import json
+    from pathlib import Path
+    from lightsout.adapters import motogp
+    rows = motogp.parse_standings(json.loads((Path(__file__).parent / "fixtures" / "motogp_world_standings.json").read_text()))
+    assert rows[0].pos == 1 and rows[0].name == "Marc Marquez" and rows[0].team == "Ducati Lenovo Team"
+    assert rows[0].points == 459 and rows[0].wins == 7 and len(rows) == 3
+    assert motogp.parse_standings({}) == []
+
+
 def test_sro_twelve_hour_clock_and_race_lengths():
     from datetime import timedelta
     from lightsout.adapters import gtwce

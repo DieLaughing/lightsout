@@ -19,10 +19,13 @@ import re
 import time
 from datetime import timedelta
 
+from curl_cffi.requests.exceptions import HTTPError
+
 from ..models import PRACTICE, QUALIFYING, RACE, SPRINT, AdapterResult, Entry, Event, ResultRow, Session, StandingRow, Standings
 from .base import get_json, parse_dt
 
 API = "https://api.motogp.pulselive.com/motogp/v1"
+STANDINGS = "https://api.motogp.pulselive.com/motogp/v2/results/world-standings"
 SITE = "https://www.motogp.com/en/calendar"
 CLASS = {"motogp": ("MGP", "MotoGP"), "moto2": ("MT2", "Moto2"), "moto3": ("MT3", "Moto3")}  # series -> (acronym, API name)
 
@@ -121,8 +124,10 @@ async def fetch(series_id: str, seasons: list[int]) -> AdapterResult:
 
 # ---- standings and the last race -------------------------------------------------------------------
 def parse_standings(data: dict) -> list[StandingRow]:
-    return [StandingRow(r["position"], r["rider"]["full_name"], (r.get("team") or {}).get("name", ""), r.get("points") or 0)
-            for r in data.get("classification") or [] if r.get("position")]
+    """Riders from the v2 world standings (type=rider)."""
+    return [StandingRow(r["position"], r["rider"]["full_name"], r.get("team_name") or "", r.get("points") or 0,
+                        wins=r.get("race_wins"))
+            for r in (data.get("classification") or {}).get("rider") or [] if r.get("position")]
 
 
 def _gap(r: dict) -> str:
@@ -148,19 +153,33 @@ def parse_classification(data: dict) -> list[ResultRow]:
     return rows
 
 
+async def _world_standings(season_id: str, category_id: str) -> dict:
+    """The rider table (v1 results/standings answers 410 since ~2026-12-05). A season without a race yet is a 404."""
+    try:
+        return await get_json(f"{STANDINGS}?season={season_id}&category={category_id}&type=rider")
+    except HTTPError as e:
+        if e.response is not None and e.response.status_code == 404:
+            return {}
+        raise
+
+
 async def standings(series_id: str) -> Standings | None:
-    seasons = await _get(f"{API}/results/seasons")
-    season = next((s for s in seasons if s.get("current")), None)
-    if not season:
+    seasons = sorted(await _get(f"{API}/results/seasons"), key=lambda s: s["year"], reverse=True)
+    now = next((i for i, s in enumerate(seasons) if s.get("current")), None)
+    if now is None:
         return None
-    cats = await _get(f"{API}/results/categories?seasonUuid={season['id']}")
     want = CLASS[series_id][1]
-    cat = next((c for c in cats if re.sub(r"[^\w]", "", c["name"]) == want), None)
-    if not cat:
+    # The feed calls next year current as soon as the last race is run (2027 from early Dec 2026), so until the new
+    # season's first race the table is last season's.
+    for season in seasons[now:now + 2]:
+        cats = await _get(f"{API}/results/categories?seasonUuid={season['id']}")
+        cat = next((c for c in cats if re.sub(r"[^\w]", "", c["name"]) == want), None)
+        riders = parse_standings(await _world_standings(season["id"], cat["id"])) if cat else []
+        if riders:
+            break
+    else:
         return None
-    st = Standings(drivers=parse_standings(
-        await get_json(f"{API}/results/standings?seasonUuid={season['id']}&categoryUuid={cat['id']}")),
-        season_label=f"{season['year']} {want} World Championship")
+    st = Standings(drivers=riders, season_label=f"{season['year']} {want} World Championship")
     finished = [e for e in await _get(f"{API}/results/events?seasonUuid={season['id']}&isFinished=true")
                 if not e.get("test")]
     finished.sort(key=lambda e: e.get("date_start") or "")

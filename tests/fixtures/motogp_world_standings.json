@@ -1,0 +1,104 @@
+{
+ "classification": {
+  "rider": [
+   {
+    "id": "5cb4ca48-9249-4bd9-8cae-07b7b50b10ed",
+    "position": 1,
+    "rider": {
+     "id": "f55b433d-38b8-4d1d-bb3a-a709c82a0260",
+     "full_name": "Marc Marquez",
+     "country": {
+      "iso": "ES",
+      "name": "Spain",
+      "region_iso": ""
+     },
+     "legacy_id": 7444,
+     "riders_id": "23e50438-a657-4fb0-a190-3262b5472f29",
+     "number": 93,
+     "riders_api_uuid": "23e50438-a657-4fb0-a190-3262b5472f29"
+    },
+    "constructor": {
+     "id": "b9d93efb-3cd0-4681-9de4-c412a866d568",
+     "name": "Ducati",
+     "legacy_id": 110
+    },
+    "team_name": "Ducati Lenovo Team",
+    "session": "RAC",
+    "points": 459,
+    "pointsFromFirst": 0,
+    "pointsFromPrevious": 0,
+    "race_wins": 7,
+    "podiums": 9,
+    "sprint_wins": 10,
+    "sprint_podiums": 14,
+    "position_change": 0
+   },
+   {
+    "id": "ae93b94a-b789-419d-8887-86da549b97e1",
+    "position": 2,
+    "rider": {
+     "id": "ab06dbae-7d6e-47c3-b63f-b7ac6b7d3bcd",
+     "full_name": "Marco Bezzecchi",
+     "country": {
+      "iso": "IT",
+      "name": "Italy",
+      "region_iso": ""
+     },
+     "legacy_id": 8688,
+     "riders_id": "e622ec5b-5ccf-457c-a67f-ec028f0ddf6e",
+     "number": 72,
+     "riders_api_uuid": "e622ec5b-5ccf-457c-a67f-ec028f0ddf6e"
+    },
+    "constructor": {
+     "id": "10d5e2bc-4b0b-4875-b936-3962fbb1b877",
+     "name": "Aprilia",
+     "legacy_id": 7
+    },
+    "team_name": "Aprilia Racing",
+    "session": "RAC",
+    "points": 419,
+    "pointsFromFirst": 40,
+    "pointsFromPrevious": 40,
+    "race_wins": 7,
+    "podiums": 13,
+    "sprint_wins": 2,
+    "sprint_podiums": 9,
+    "position_change": 0
+   },
+   {
+    "id": "38a4d5d4-df52-4966-b4e8-4f79a2dad974",
+    "position": 3,
+    "rider": {
+     "id": "5cbd7eb6-ccfc-4b9f-aad1-ede25d394f7b",
+     "full_name": "Jorge Martin",
+     "country": {
+      "iso": "ES",
+      "name": "Spain",
+      "region_iso": ""
+     },
+     "legacy_id": 8146,
+     "riders_id": "5b9af34e-da94-4ca2-9c4c-6be0fc8b1bbc",
+     "number": 89,
+     "riders_api_uuid": "5b9af34e-da94-4ca2-9c4c-6be0fc8b1bbc"
+    },
+    "constructor": {
+     "id": "10d5e2bc-4b0b-4875-b936-3962fbb1b877",
+     "name": "Aprilia",
+     "legacy_id": 7
+    },
+    "team_name": "Aprilia Racing",
+    "session": "RAC",
+    "points": 416,
+    "pointsFromFirst": 43,
+    "pointsFromPrevious": 3,
+    "race_wins": 1,
+    "podiums": 10,
+    "sprint_wins": 4,
+    "sprint_podiums": 10,
+    "position_change": 0
+   }
+  ],
+  "constructor": null,
+  "team": null
+ }
+}
