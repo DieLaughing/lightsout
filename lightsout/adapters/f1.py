@@ -5,9 +5,13 @@ from datetime import datetime, timezone
 
 from ..models import (PRACTICE, QUALIFYING, RACE, SPRINT, AdapterResult, Entry, Event, ResultRow, Session,
                       StandingRow, Standings)
-from .base import get_json
+from .base import get_json as _get_json
 
 API = "https://api.jolpi.ca/ergast/f1"
+
+
+async def get_json(url: str):
+    return await _get_json(url, browser=False)  # an open API: no browser disguise (see base._client)
 
 # Jolpica field -> (session key, display name, kind)
 SESSION_FIELDS = [

@@ -209,7 +209,7 @@ async def _jolpica_get(store: Store, path: str, forever: bool = False) -> dict:
     if saved and (forever or not _stale(saved[1])):
         return saved[0]
     async with _jolpica:
-        data = (await get_json(f"{JOLPICA}/{path}"))["MRData"]
+        data = (await get_json(f"{JOLPICA}/{path}", browser=False))["MRData"]
         await asyncio.sleep(0.5)
     store.save_cached(key, data)
     return data

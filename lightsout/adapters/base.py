@@ -10,19 +10,22 @@ from html.parser import HTMLParser
 
 from curl_cffi.requests import AsyncSession
 
-# Several sites (wrc.com, fiawec.com) block non-browser TLS fingerprints, so every
-# request impersonates Chrome.
-_session: AsyncSession | None = None
-_session_loop = None
+# Several sites (wrc.com, fiawec.com) block non-browser TLS fingerprints, so requests impersonate Chrome by default.
+# Open APIs get the plain client instead, named as the app: Jolpica began refusing the Chrome look from the VPS
+# with a 403 on 2026-12-05 while plain requests went through.
+APP_UA = "LightsOut/1.0 (https://github.com/DieLaughing/lightsout)"
+_sessions: dict[bool, tuple[AsyncSession, object]] = {}
 
 
-def _client() -> AsyncSession:
-    # One shared client per event loop (scripts and tests may start several loops).
-    global _session, _session_loop
+def _client(browser: bool = True) -> AsyncSession:
+    # One shared client of each kind per event loop (scripts and tests may start several loops).
     loop = asyncio.get_running_loop()
-    if _session is None or _session_loop is not loop:
-        _session, _session_loop = AsyncSession(impersonate="chrome", timeout=30), loop
-    return _session
+    held = _sessions.get(browser)
+    if held is None or held[1] is not loop:
+        session = (AsyncSession(impersonate="chrome", timeout=30) if browser
+                   else AsyncSession(timeout=30, headers={"User-Agent": APP_UA}))
+        _sessions[browser] = held = (session, loop)
+    return held[0]
 
 
 async def get_text(url: str, headers: dict | None = None) -> str:
@@ -31,8 +34,8 @@ async def get_text(url: str, headers: dict | None = None) -> str:
     return r.text
 
 
-async def get_json(url: str, headers: dict | None = None):
-    r = await _client().get(url, headers=headers)
+async def get_json(url: str, headers: dict | None = None, browser: bool = True):
+    r = await _client(browser).get(url, headers=headers)
     r.raise_for_status()
     return r.json()
 
