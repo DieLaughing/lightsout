@@ -44,8 +44,8 @@ CREATE INDEX IF NOT EXISTS race_pick_race ON race_pick (series, event_key);
 """
 
 
-def init(conn) -> None:
-    with conn:
+def init(store) -> None:
+    with store.tx() as conn:
         conn.executescript(SCHEMA)
 
 
@@ -73,7 +73,7 @@ def finished(pos: str) -> bool:
 # ---- races ------------------------------------------------------------------------------------
 def races(store, series: str) -> list[dict]:
     """Every race (not sprint) of the series with a known start time, oldest first."""
-    rows = store.conn.execute(
+    rows = store.read().execute(
         "SELECT s.event_key, s.start_utc AS start, e.name, e.venue, e.season FROM session s "
         "JOIN event e ON e.series=s.series AND e.key=s.event_key "
         "WHERE s.series=? AND s.kind='race' AND s.start_utc IS NOT NULL ORDER BY s.start_utc", (series,))
@@ -146,10 +146,10 @@ def make_duels(field: list[dict], n: int = DUELS) -> list[list[str]]:
 def slate(store, series: str, race: dict, now: datetime | None = None) -> dict | None:
     """The race's frozen duels and field, drawing them up when the race is close enough. None = not open yet."""
     now = now or _now()
-    row = store.conn.execute("SELECT * FROM pick_race WHERE series=? AND event_key=?", (series, race["event_key"])).fetchone()
+    row = store.read().execute("SELECT * FROM pick_race WHERE series=? AND event_key=?", (series, race["event_key"])).fetchone()
     if row:
         if row["start"] != race["start"] or row["name"] != race["name"]:  # rescheduled or renamed: picks follow
-            with store.lock, store.conn:
+            with store.tx():
                 store.conn.execute("UPDATE pick_race SET start=?, name=? WHERE series=? AND event_key=?",
                                    (race["start"], race["name"], series, race["event_key"]))
             row = dict(row) | {"start": race["start"], "name": race["name"]}
@@ -161,7 +161,7 @@ def slate(store, series: str, race: dict, now: datetime | None = None) -> dict |
     duels = make_duels(field)
     if not duels:
         return None
-    with store.lock, store.conn:
+    with store.tx():
         store.conn.execute("INSERT OR IGNORE INTO pick_race (series, event_key, season, name, start, field, duels) "
                            "VALUES (?,?,?,?,?,?,?)", (series, race["event_key"], race["season"], race["name"],
                                                      race["start"], json.dumps(field), json.dumps(duels)))
@@ -182,7 +182,7 @@ def set_pick(store, email: str, sl: dict, kind: str, slot: int, name: str | None
     if (now or _now()) >= _parse(sl["start"]):
         raise ValueError("Picks closed when the race started.")
     key = (email, sl["series"], sl["event_key"])
-    with store.lock, store.conn:
+    with store.tx():
         c = store.conn
         if name is None:
             c.execute("DELETE FROM race_pick WHERE email=? AND series=? AND event_key=? AND kind=? AND slot=?", (*key, kind, slot))
@@ -245,19 +245,19 @@ def grade(store, series: str, now: datetime | None = None) -> int:
     if not order or not st.get("last_event"):
         return 0
     now = now or _now()
-    rows = store.conn.execute("SELECT * FROM pick_race WHERE series=? AND start<=? AND start>=?",
-                              (series, _iso(now), _iso(now - REGRADE))).fetchall()
+    rows = store.read().execute("SELECT * FROM pick_race WHERE series=? AND start<=? AND start>=?",
+                                (series, _iso(now), _iso(now - REGRADE))).fetchall()
     n = 0
     for row in rows:
         race = dict(row)
-        venue = store.conn.execute("SELECT venue FROM event WHERE series=? AND key=?", (series, race["event_key"])).fetchone()
+        venue = store.read().execute("SELECT venue FROM event WHERE series=? AND key=?", (series, race["event_key"])).fetchone()
         race["venue"] = venue[0] if venue else ""
         # The standings must have been saved after the race started, or it's last weekend's result with a similar name.
         if not same_race(st["last_event"], race) or (st.get("updated") or "") < race["start"]:
             continue
         duels = json.loads(race["duels"])
         result = json.dumps([{"pos": r["pos"], "name": r["name"]} for r in order])
-        with store.lock, store.conn:
+        with store.tx():
             c = store.conn
             for p in c.execute("SELECT * FROM race_pick WHERE series=? AND event_key=?", (series, race["event_key"])).fetchall():
                 if p["kind"] == "duel":
@@ -280,7 +280,7 @@ def grade(store, series: str, now: datetime | None = None) -> int:
 def view(store, email: str, sl: dict, names: dict[str, str], now: datetime | None = None) -> dict:
     """The slate with this person's picks, and everyone's once the race has started."""
     started = (now or _now()) >= _parse(sl["start"])
-    rows = [dict(r) for r in store.conn.execute(
+    rows = [dict(r) for r in store.read().execute(
         "SELECT * FROM race_pick WHERE series=? AND event_key=? ORDER BY created", (sl["series"], sl["event_key"]))]
     rows = [r for r in rows if r["email"] in names]
     info = {d["name"]: d for d in sl["field"]}
@@ -324,7 +324,7 @@ def view(store, email: str, sl: dict, names: dict[str, str], now: datetime | Non
 
 def board(store, series: str, season: int, names: dict[str, str], email: str) -> dict:
     """The season table for one series, plus the last scored race."""
-    rows = [dict(r) for r in store.conn.execute(
+    rows = [dict(r) for r in store.read().execute(
         "SELECT p.email, p.event_key, p.kind, p.lock, p.outcome, p.points, r.start, r.name AS race FROM race_pick p "
         "JOIN pick_race r ON r.series=p.series AND r.event_key=p.event_key "
         "WHERE p.series=? AND r.season=? AND p.outcome IS NOT NULL", (series, season))]

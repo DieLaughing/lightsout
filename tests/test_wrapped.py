@@ -12,7 +12,7 @@ ET = ZoneInfo("America/New_York")
 
 def store(tmp_path):
     s = Store(tmp_path / "t.db")
-    picks.init(s.conn)
+    picks.init(s)
     for key, name, start in (("abu", "Abu Dhabi Grand Prix", "2026-12-06T13:00:00Z"), ("qat", "Qatar Grand Prix", "2026-11-29T16:00:00Z")):
         s.conn.execute("INSERT INTO pick_race (series, event_key, season, name, start, field, duels) VALUES ('f1',?,2026,?,?,'[]','[]')",
                        (key, name, start))

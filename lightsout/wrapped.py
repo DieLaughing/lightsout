@@ -48,7 +48,7 @@ def announce_due(now: datetime | None = None) -> str | None:
 
 
 def _picks(store, year: int) -> list[dict]:
-    return [dict(r) for r in store.conn.execute(
+    return [dict(r) for r in store.read().execute(
         "SELECT p.email, p.series, p.event_key, p.kind, p.slot, p.name, p.lock, p.outcome, p.points, r.name AS race, r.start "
         "FROM race_pick p JOIN pick_race r ON r.series=p.series AND r.event_key=p.event_key "
         "WHERE r.season=? AND p.outcome IS NOT NULL ORDER BY r.start", (year,))]

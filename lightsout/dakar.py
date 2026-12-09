@@ -44,8 +44,8 @@ CREATE TABLE IF NOT EXISTS dakar_pick (
 """
 
 
-def init(conn) -> None:
-    with conn:
+def init(store) -> None:
+    with store.tx() as conn:
         conn.executescript(SCHEMA)
 
 
@@ -504,7 +504,7 @@ async def loop(store, alerter) -> None:
 
 # ---- Pick'em: each stage's Bikes and Cars winner ----------------------------------------------------
 def picks_of(store, email: str, year: int, stage: str) -> dict[str, str]:
-    return {r["class"]: r["name"] for r in store.conn.execute(
+    return {r["class"]: r["name"] for r in store.read().execute(
         "SELECT class, name FROM dakar_pick WHERE email=? AND year=? AND stage=?", (email, year, stage))}
 
 
@@ -569,7 +569,7 @@ def set_pick(store, email: str, year: int, stage: dict, cls: str, name: str | No
         raise ValueError("Unknown class.")
     if _close(stage["day"]) <= _iso(now):
         raise ValueError("Picks for this stage have closed.")
-    with store.lock, store.conn:
+    with store.tx():
         if not name:
             store.conn.execute("DELETE FROM dakar_pick WHERE email=? AND year=? AND stage=? AND class=?",
                                (email, year, stage["label"], cls))
@@ -589,7 +589,7 @@ def board(store, year: int, names: dict[str, str], me: str) -> list[dict]:
     """Points are worked out from the article on every read, so a corrected result corrects the table."""
     d = data(store, year) or {}
     rows: dict[str, dict] = {}
-    for r in store.conn.execute("SELECT email, stage, class, name FROM dakar_pick WHERE year=?", (year,)):
+    for r in store.read().execute("SELECT email, stage, class, name FROM dakar_pick WHERE year=?", (year,)):
         if r["email"] not in names:
             continue
         p = rows.setdefault(r["email"], {"name": names[r["email"]], "pts": 0, "picked": 0, "me": r["email"] == me})
@@ -618,7 +618,7 @@ def view(store, me: str, names: dict[str, str], wanted: str | None = None, now: 
     closed = _close(s["day"]) <= _iso(now)
     out["stage"] = {**s, "closes": _close(s["day"]), "closed": closed}
     d = data(store, year) or {}
-    everyone = [dict(r) for r in store.conn.execute(
+    everyone = [dict(r) for r in store.read().execute(
         "SELECT email, class, name FROM dakar_pick WHERE year=? AND stage=?", (year, s["label"])) if r["email"] in names]
     for c in PICK_CLASSES:
         mine = next((r["name"] for r in everyone if r["email"] == me and r["class"] == c), None)

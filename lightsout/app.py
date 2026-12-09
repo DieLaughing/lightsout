@@ -46,9 +46,9 @@ def _cal_token() -> str:
 
 
 store = Store(DATA_DIR / "lightsout.db")
-bugs.init(store.conn)
-picks.init(store.conn)
-dakar.init(store.conn)
+bugs.init(store)
+picks.init(store)
+dakar.init(store)
 usage.init(sqlite3.connect(store.path, check_same_thread=False, timeout=10))   # its own: see usage.init
 slow.init(sqlite3.connect(store.path, check_same_thread=False, timeout=10))
 CAL_TOKEN = _cal_token()
@@ -257,7 +257,7 @@ def wrapped_view(request: Request, year: int | None = None):
     # (else your first switched-on series). Not every switched-on series: most people leave the defaults on.
     names = [f["name"] for f in st.get("follows") or [] if f.get("name")]
     mine = {x for f in follow.status(store, names) for x in f["series"]} if names else set()
-    mine |= {r[0] for r in store.conn.execute("SELECT DISTINCT series FROM race_pick WHERE email=?", (request.state.email,))}
+    mine |= {r[0] for r in store.read().execute("SELECT DISTINCT series FROM race_pick WHERE email=?", (request.state.email,))}
     if not mine:
         enabled = st["series"] if isinstance(st.get("series"), list) else [s.id for s in SERIES if s.default_on]
         mine = set(enabled[:3])
@@ -914,7 +914,7 @@ def event_page(series_id: str, event_key: str):
     season = [e for e in events if e["season"] == ev["season"]]
     ev["round"], ev["rounds"] = season.index(ev) + 1, len(season)
 
-    entered = [r["name"] for r in store.conn.execute(
+    entered = [r["name"] for r in store.read().execute(
         "SELECT name FROM event_entry WHERE series=? AND event_key=? ORDER BY name", (series_id, event_key))]
     grid = {r["name"]: r for r in store.entries() if r["series"] == series_id}
     ev["entry_list"] = bool(entered)
@@ -935,8 +935,8 @@ def event_page(series_id: str, event_key: str):
     ev["results"] = {"session": st.get("last_session"), "rows": st.get("last_results")} if same else None
     q_same = st.get("quali_event") and weather.norm(st["quali_event"]) in (weather.norm(ev["name"]), weather.norm(ev.get("venue") or ""))
     ev["qualifying"] = colors.tint({"qualifying": st.get("qualifying")}, series_id)["qualifying"] if q_same else None
-    ev["story"] = bool(store.conn.execute("SELECT 1 FROM race_event WHERE series=? AND event_key=? LIMIT 1",
-                                          (series_id, event_key)).fetchone())
+    ev["story"] = bool(store.read().execute("SELECT 1 FROM race_event WHERE series=? AND event_key=? LIMIT 1",
+                                            (series_id, event_key)).fetchone())
 
     place = weather.place_for(ev.get("venue"), ev.get("name"))
     ev["weekend"] = []
@@ -944,9 +944,9 @@ def event_page(series_id: str, event_key: str):
         for other in SERIES:
             if other.id == series_id:
                 continue
-            for e in store.conn.execute("SELECT key, name, venue, start_day, end_day FROM event WHERE series=? "
-                                        "AND start_day <= ? AND COALESCE(end_day, start_day) >= ?",
-                                        (other.id, _shift(ev.get("end_day") or ev["start_day"], 1), _shift(ev["start_day"], -1))):
+            for e in store.read().execute("SELECT key, name, venue, start_day, end_day FROM event WHERE series=? "
+                                          "AND start_day <= ? AND COALESCE(end_day, start_day) >= ?",
+                                          (other.id, _shift(ev.get("end_day") or ev["start_day"], 1), _shift(ev["start_day"], -1))):
                 if (weather.place_for(e["venue"], e["name"]) or {}).get("name") == place["name"]:
                     ev["weekend"].append({"series": other.id, "key": e["key"], "name": e["name"]})
 
@@ -967,8 +967,8 @@ def track_page(slug: str):
     year = datetime.now(timezone.utc).year
     f1_events = None  # read only when an F1-family weekend is here (its ticket links come from the F1 calendar)
     events = []
-    for e in store.conn.execute("SELECT series, key, name, venue, country, start_day, end_day, season FROM event "
-                                "WHERE season >= ? ORDER BY start_day", (year,)):
+    for e in store.read().execute("SELECT series, key, name, venue, country, start_day, end_day, season FROM event "
+                                  "WHERE season >= ? ORDER BY start_day", (year,)):
         e = dict(e)
         if e["series"] in BY_ID and (weather.place_for(e["venue"], e["name"]) or {}).get("name") == p["name"]:
             if (e.get("end_day") or e.get("start_day") or "") >= _iso(datetime.now(timezone.utc))[:10]:
@@ -987,8 +987,8 @@ def track_list():
     """Every track with a race this season or later: where it is and its next event (any series), for "Near me"."""
     today = _iso(datetime.now(timezone.utc))[:10]
     out: dict[str, dict] = {}
-    for e in store.conn.execute("SELECT series, key, name, venue, start_day, end_day FROM event WHERE season >= ? "
-                                "ORDER BY start_day", (datetime.now(timezone.utc).year,)):
+    for e in store.read().execute("SELECT series, key, name, venue, start_day, end_day FROM event WHERE season >= ? "
+                                  "ORDER BY start_day", (datetime.now(timezone.utc).year,)):
         p = weather.place_for(e["venue"], e["name"])
         if not p or e["series"] not in BY_ID:
             continue
@@ -1019,8 +1019,8 @@ def race_story(series_id: str, event_key: str):
 @app.get("/api/stories/{series_id}")
 def stories(series_id: str):
     """Which of a series' events have a Race story to show."""
-    rows = store.conn.execute("SELECT DISTINCT event_key FROM race_event WHERE series=? AND event_key IS NOT NULL",
-                              (series_id,))
+    rows = store.read().execute("SELECT DISTINCT event_key FROM race_event WHERE series=? AND event_key IS NOT NULL",
+                                (series_id,))
     return [r[0] for r in rows]
 
 

@@ -40,6 +40,12 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   person) for READY_TTL (30 s); /api/live, /api/events/, /api/story/ are never kept (they move during races). Requests
   over 0.5 s are logged ("slow request"). WAL + synchronous=NORMAL; the refresh loop (every 120 s) runs PASSIVE
   checkpoints on its own connection (Store.checkpoint) with automatic checkpoints off, so no request waits on one.
+  Connections (lightsout/db.py Store): every write goes through `with store.tx():` on one write connection, one at a
+  time (RLock; a tx() inside another joins it); reads use `store.read()`, each thread's own query_only connection.
+  picks, dakar, bugs and the pages' own queries do the same (usage and slow keep their own connection). Until 2026-12
+  everything shared one connection and most reads took no lock: a read overlapping a write could fail or come back
+  half-read (Paddock and Home 500'd on 2026-12-06; tests/test_db_threads.py hammers it). _memoised takes the version
+  before building, so a save landing mid-build can't leave old grids cached as new.
 - Phone: api() keeps GET_CACHE; fast(path) waits up to FRESH_WAIT (150 ms) for fresh data, else draws the phone's copy
   and redraws once quietly (route(true): no animation) if it differs. prefetch() after startup and every 90 s (home
   sessions, News for the switched-on series and the News page's own view, standings, entries, names). Startup loads settings, What's new and the series list at once;

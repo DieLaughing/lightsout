@@ -15,7 +15,7 @@ D27 = dakar.parse((FIX / "dakar_2027.wiki").read_text())
 
 def _store(tmp_path, data=D26, year=2026) -> Store:
     s = Store(tmp_path / "t.db")
-    dakar.init(s.conn)
+    dakar.init(s)
     start, end = (date(2026, 1, 3), date(2026, 1, 17)) if year == 2026 else (date(2027, 1, 9), date(2027, 1, 23))
     ev = Event(key=f"{year}-dakar-rally", season=year, name="Dakar Rally", venue="", country="", start_day=start,
                end_day=end, sessions=[Session("event", "Event (timetable TBA)", "event", day=start, end_day=end)])

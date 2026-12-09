@@ -104,8 +104,8 @@ def _later_only(n: dict, season: int) -> bool:
 
 
 def _matching(store, sid: str, race: dict) -> list[dict]:
-    return [dict(e) for e in store.conn.execute("SELECT key, name, venue, country, season, start_day, COALESCE(end_day, start_day) AS end_day "
-                                                "FROM event WHERE series=? AND start_day IS NOT NULL ORDER BY start_day", (sid,))
+    return [dict(e) for e in store.read().execute("SELECT key, name, venue, country, season, start_day, COALESCE(end_day, start_day) AS end_day "
+                                                  "FROM event WHERE series=? AND start_day IS NOT NULL ORDER BY start_day", (sid,))
             if race["_event"].search(e["name"])]
 
 
@@ -120,8 +120,8 @@ def _editions(store, race: dict) -> list[dict]:
 
 def _race_start(store, ev: dict) -> dict:
     """The edition's first race session: when the green flag falls (else its first day)."""
-    s = store.conn.execute(f"SELECT start_utc, day FROM session WHERE series=? AND event_key=? AND kind IN ({','.join('?' * len(RACING))}) "
-                           "ORDER BY sort_utc LIMIT 1", (ev["series"], ev["key"], *RACING)).fetchone()
+    s = store.read().execute(f"SELECT start_utc, day FROM session WHERE series=? AND event_key=? AND kind IN ({','.join('?' * len(RACING))}) "
+                             "ORDER BY sort_utc LIMIT 1", (ev["series"], ev["key"], *RACING)).fetchone()
     return {"start_utc": s["start_utc"] if s else None, "day": (s["day"] if s else None) or ev["start_day"]}
 
 
@@ -148,7 +148,7 @@ def guests(store, race: dict, ev: dict, prev_end: str | None, grids: dict[str, s
     """Who's dropping in: entrants first, then the news (newest headline at the surest level per driver)."""
     out: dict[str, dict] = {}
     for sid, key in [(ev["series"], ev["key"]), *((a["series"], a["event_key"]) for a in ev["also"])]:
-        for (name,) in store.conn.execute("SELECT name FROM event_entry WHERE series=? AND event_key=?", (sid, key)):
+        for (name,) in store.read().execute("SELECT name FROM event_entry WHERE series=? AND event_key=?", (sid, key)):
             if (frm := _from(grids.get(normalise(name), set()), race)):
                 out.setdefault(normalise(name), {"name": name, "from": frm, "how": "entered"})
     lo = max(prev_end or "", (date.fromisoformat(ev["start_day"]) - timedelta(days=EDITION_DAYS)).isoformat())

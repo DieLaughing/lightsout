@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import logging
 import os
-import sqlite3
-import threading
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 from curl_cffi.requests import AsyncSession
+
+from .db import Store
 
 log = logging.getLogger("lightsout.bugs")
 
@@ -35,15 +35,14 @@ CREATE TABLE IF NOT EXISTS bug_report (
 );
 """
 
-_conn: sqlite3.Connection | None = None
-_lock = threading.Lock()
+_db: Store | None = None  # writes in _db.tx(), reads on _db.read(): see Store
 _session: AsyncSession | None = None
 
 
-def init(conn: sqlite3.Connection) -> None:
-    global _conn
-    _conn = conn
-    with _lock, conn:
+def init(db: Store) -> None:
+    global _db
+    _db = db
+    with db.tx() as conn:
         conn.executescript(SCHEMA)
 
 
@@ -78,7 +77,7 @@ def new_issue_link(kind: str, text: str, page: str, device: str, version: str) -
 
 def sent_today(email: str) -> int:
     since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return _conn.execute("SELECT COUNT(*) FROM bug_report WHERE email=? AND created>?", (email, since)).fetchone()[0]
+    return _db.read().execute("SELECT COUNT(*) FROM bug_report WHERE email=? AND created>?", (email, since)).fetchone()[0]
 
 
 async def _gh(method: str, path: str, **kw):
@@ -96,10 +95,10 @@ async def file(email: str, kind: str, text: str, page: str, device: str, version
     title = title_for(text)
     issue = await _gh("POST", f"/repos/{REPO}/issues", json={
         "title": title, "body": body_for(text, page, device, version), "labels": ["from-app", KINDS[kind][1], "needs-triage"]})
-    with _lock, _conn:
-        _conn.execute("INSERT INTO bug_report (email, created, kind, title, text, page, device, issue, url, state, checked)"
-                      " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                      (email, _now(), kind, title, text, page, device, issue["number"], issue["html_url"], "open", _now()))
+    with _db.tx() as conn:
+        conn.execute("INSERT INTO bug_report (email, created, kind, title, text, page, device, issue, url, state, checked)"
+                     " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                     (email, _now(), kind, title, text, page, device, issue["number"], issue["html_url"], "open", _now()))
     return {"issue": issue["number"], "url": issue["html_url"], "title": title}
 
 
@@ -112,14 +111,14 @@ async def _refresh(row: dict) -> None:
         mine = [c for c in comments if c.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR")]
         if mine:
             reply, reply_at = mine[-1]["body"][:800], mine[-1]["created_at"]
-    with _lock, _conn:
-        _conn.execute("UPDATE bug_report SET state=?, reply=?, reply_at=?, checked=? WHERE id=?",
-                      (state, reply, reply_at, _now(), row["id"]))
+    with _db.tx() as conn:
+        conn.execute("UPDATE bug_report SET state=?, reply=?, reply_at=?, checked=? WHERE id=?",
+                     (state, reply, reply_at, _now(), row["id"]))
     row.update(state=state, reply=reply, reply_at=reply_at)
 
 
 async def mine(email: str) -> list[dict]:
-    rows = [dict(r) for r in _conn.execute(
+    rows = [dict(r) for r in _db.read().execute(
         "SELECT * FROM bug_report WHERE email=? ORDER BY created DESC LIMIT 20", (email,))]
     stale = datetime.now(timezone.utc) - RECHECK
     for row in rows:

@@ -27,7 +27,7 @@ def standings(results: list[tuple[str, str]], event: str = "Singapore Grand Prix
 @pytest.fixture
 def store(tmp_path):
     s = Store(tmp_path / "t.db")
-    picks.init(s.conn)
+    picks.init(s)
     ev = Event("2026-r18", 2026, "United States Grand Prix", venue="Circuit of the Americas",
                sessions=[Session("race", "Race", RACE, start=START)])
     s.save("f1", AdapterResult(events=[ev], seasons=[2026]))
