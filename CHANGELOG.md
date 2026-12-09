@@ -7,6 +7,10 @@ This file is generated from `data/changes.yaml` by `tools/changelog.py`; edit th
 
 - **New: Your 2026 Season Wrapped.** Your racing year on one card, made to screenshot: your Pick'em points, duels and locks, your best call, where you finished, your best Reaction test start and the champions of the series you follow. It stays in Settings after the holidays.
 
+## December 9, 2026
+
+- **Fixed: F1 and MotoGP tables are updating again.** Around December 5, the sites Lights Out reads F1 and MotoGP results from changed how they answer, so the F1 standings and driver careers stopped updating, and the MotoGP, Moto2 and Moto3 tables were stuck from November 30. Both are fixed, and the tables show the final 2026 results until the 2027 seasons start. Also fixed: Home and Paddock could fail to load for a few minutes while results were coming in on a race weekend.
+
 ## December 4, 2026
 
 - **Improved: Pick'em: the lock is a padlock now, and your points add up on screen.** Your lock used to be a star, which didn't match its name. It's a padlock now. Once a race is scored, your locked duel says what the lock did ("1 × 2 = 2 points", or that it missed for 0), and your race total is broken down: points from duels, from your lock and from the podium. The tables have a new padlock column with the extra points each person's locks have earned and how many were right, and a line under them shows how it adds up. A wrong lock is 0, same as any wrong pick, so it never costs you anything.

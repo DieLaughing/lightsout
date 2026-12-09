@@ -9,6 +9,12 @@
   text: "Your racing year on one card, made to screenshot: your Pick'em points, duels and locks, your best call, where you finished, your best Reaction test start and the champions of the series you follow. It stays in Settings after the holidays."
   link: "#/wrapped"
 
+- date: 2026-12-09
+  kind: fixed
+  title: "F1 and MotoGP tables are updating again"
+  text: "Around December 5, the sites Lights Out reads F1 and MotoGP results from changed how they answer, so the F1 standings and driver careers stopped updating, and the MotoGP, Moto2 and Moto3 tables were stuck from November 30. Both are fixed, and the tables show the final 2026 results until the 2027 seasons start. Also fixed: Home and Paddock could fail to load for a few minutes while results were coming in on a race weekend."
+  link: "#/standings"
+
 - date: 2026-12-04
   kind: improved
   title: "Pick'em: the lock is a padlock now, and your points add up on screen"

@@ -259,30 +259,37 @@ class Store:
             return [dict(r) for r in self.conn.execute("SELECT * FROM entry WHERE series=? ORDER BY name", (series,))]
         return self._memoised("entries", None, lambda: [dict(r) for r in self.conn.execute("SELECT * FROM entry ORDER BY series, name")])
 
+    # Standings and race results are replaced by the refresh loop while request threads read them. Both sides take the
+    # lock: on the one shared connection, a read that overlaps a replace of the same row can get a NULL column or a
+    # "no more rows" error (the 500s on Paddock and Home on 2026-12-06, during the Abu Dhabi weekend).
     def save_standings(self, series: str, st: Standings) -> None:
-        with self.conn:
+        with self.lock, self.conn:
             self.conn.execute("INSERT OR REPLACE INTO standings VALUES (?,?,?)",
                               (series, json.dumps(asdict(st)), _iso(datetime.now(timezone.utc))))
 
     def standings(self, series: str) -> dict | None:
-        row = self.conn.execute("SELECT data, updated FROM standings WHERE series=?", (series,)).fetchone()
+        with self.lock:
+            row = self.conn.execute("SELECT data, updated FROM standings WHERE series=?", (series,)).fetchone()
         return {**json.loads(row["data"]), "updated": row["updated"]} if row else None
 
     def save_round(self, series: str, season: int, event: str, day: str, rows: dict[str, list]) -> None:
         """One race's classification. Saving again (official results after unofficial ones) replaces it."""
         if not event or not rows:
             return
-        with self.conn:
+        with self.lock, self.conn:
             self.conn.execute("INSERT OR REPLACE INTO round_result VALUES (?,?,?,COALESCE((SELECT day FROM round_result "
                               "WHERE series=? AND season=? AND event=?), ?),?)",
                               (series, season, event, series, season, event, day, json.dumps(rows)))
 
     def rounds(self, series: str, season: int) -> list[dict]:
-        return [{"event": r["event"], "day": r["day"], "rows": json.loads(r["data"])} for r in self.conn.execute(
-            "SELECT event, day, data FROM round_result WHERE series=? AND season=? ORDER BY day", (series, season))]
+        with self.lock:
+            found = self.conn.execute("SELECT event, day, data FROM round_result WHERE series=? AND season=? ORDER BY day",
+                                      (series, season)).fetchall()
+        return [{"event": r["event"], "day": r["day"], "rows": json.loads(r["data"])} for r in found]
 
     def round_events(self, series: str, season: int) -> set[str]:
-        return {r[0] for r in self.conn.execute("SELECT event FROM round_result WHERE series=? AND season=?", (series, season))}
+        with self.lock:
+            return {r[0] for r in self.conn.execute("SELECT event FROM round_result WHERE series=? AND season=?", (series, season))}
 
     def save_reaction(self, email: str, ms: int, at: str) -> int:
         """One finished start; keeps the person's best. Returns their best."""

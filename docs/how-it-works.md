@@ -402,7 +402,8 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   parse_classification maps columns by heading (orders differ; Asia adds Cat). Off by default.
 - MotoGP / Moto2 / Moto3 (`motogp`, `moto2`, `moto3`; lightsout/adapters/motogp.py): api.motogp.pulselive.com.
   /events?seasonYear= (kind GP; sessions = broadcasts of type SESSION per class acronym MGP/MT2/MT3; races listed
-  with end = start, so LENGTH sets 25/45 min), /riders (current_career_step), /results/* for standings + last race
+  with end = start, so LENGTH sets 25/45 min), /riders (current_career_step), /results/* for the last race, v2 /results/world-standings (type=rider) for standings (v1 standings is 410 since
+  2026-12-05; the feed calls next year current after the finale, so it falls back to last season until a race)
   (no team table in the API). Next season's GPs show as "Race weekend" until timetables are out. Live timing is the
   paid TimingPass, so no timing link. Category `bikes`; only MotoGP on by default.
 - IMSA (`imsa`, lightsout/adapters/imsa.py): imsa.com, rebuilt in Nov 2026 (Astro; class names are hashed, so the
@@ -457,7 +458,9 @@ How the app moves (what animates, what must hold still, timings, rules for new U
   Euro RX (fia-rallycross.com/calendar).
 - Hand-kept in lightsout/data/manual.yaml: Macau GT/FR/F4 World Cups, World Rally-Raid.
 - US where-to-watch: lightsout/data/broadcasts.yaml; recheck each January.
-- wrc.com and fiawec.com block non-browser requests, so every fetch impersonates Chrome (curl_cffi).
+- wrc.com and fiawec.com block non-browser requests, so fetches impersonate Chrome (curl_cffi) by default. Open APIs
+  (Jolpica: F1 + driver careers) use `get_json(..., browser=False)`, a plain client named LightsOut: Jolpica 403s the
+  Chrome look from the VPS since 2026-12-05.
 - wrc.com sometimes serves an empty page shell for event pages; use the calendar page instead.
 - Refresh: lightsout/refresh.py, daily per series, hourly in race weeks, retries failures after 30 min. Be polite.
 
