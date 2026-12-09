@@ -26,6 +26,11 @@ COMPOSE_DIR=${COMPOSE_DIR:-}
 ENV_ARGS=""
 for f in $ENV_FILES; do ENV_ARGS="$ENV_ARGS --env-file $f"; done
 
+# The commit this build is from, as an image label (org.opencontainers.image.revision); "-dirty" when the working tree
+# has uncommitted changes. Monitoring can compare it with main to spot a commit that never got deployed.
+REVISION="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+[ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ] || REVISION="$REVISION-dirty"
+
 rsync -a --delete --exclude .venv --exclude .git --exclude /data --exclude __pycache__ --exclude .pytest_cache \
   --exclude .env --exclude 'deploy*.env' --exclude .cloudflare --exclude '*.local.md' ./ "$HOST:$REMOTE_DIR/"
 
@@ -33,7 +38,7 @@ ssh "$HOST" bash -s <<REMOTE
 set -euo pipefail
 [ -w "$DATA_DIR" ] || { sudo mkdir -p "$DATA_DIR" && sudo chown "\$(id -u):\$(id -g)" "$DATA_DIR"; }
 cd "$REMOTE_DIR"
-docker build -q -t $IMAGE .
+docker build -q --label org.opencontainers.image.revision=$REVISION -t $IMAGE .
 if [ -n "$COMPOSE_DIR" ]; then
   docker compose --project-directory "$COMPOSE_DIR" up -d --no-deps --force-recreate $NAME
 else
